@@ -1,0 +1,1249 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>حوّلني</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@500;600&display=swap">
+<style>
+/* Layout: one column tool. Header, type switch (image / video), drop zone, options panel, then the file list with results. */
+:root {
+  --bg: #edf1f3;
+  --surface: #ffffff;
+  --surface-2: #e4eaed;
+  --line: #cbd6db;
+  --fg: #13222b;
+  --muted: #526771;
+  --accent: #0a6c74;
+  --accent-fg: #ffffff;
+  --accent-soft: #d5ebed;
+  --ok: #1a7345;
+  --warn: #8f5600;
+  --err: #b3261e;
+  --font-display: "Readex Pro", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1619; --surface: #152126; --surface-2: #1d2c32; --line: #2c3f47;
+    --fg: #e5eef1; --muted: #93a8b1; --accent: #4cc3cc; --accent-fg: #07262a;
+    --accent-soft: #15383d; --ok: #5fcf92; --warn: #e3a54a; --err: #ff8a80;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1619; --surface: #152126; --surface-2: #1d2c32; --line: #2c3f47;
+  --fg: #e5eef1; --muted: #93a8b1; --accent: #4cc3cc; --accent-fg: #07262a;
+  --accent-soft: #15383d; --ok: #5fcf92; --warn: #e3a54a; --err: #ff8a80;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { direction: rtl; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.65 var(--font-body);
+  padding-block: 28px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 940px; margin-inline: auto; display: grid; gap: 20px; }
+h1 { font: 600 clamp(1.6rem, 4.5vw, 2.1rem)/1.25 var(--font-display); margin: 0; text-wrap: balance; }
+h2 { font: 600 1rem/1.4 var(--font-display); margin: 0; }
+.lead { margin: 6px 0 0; color: var(--muted); max-width: 62ch; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+/* type switch */
+.mode { display: grid; grid-template-columns: repeat(3, 1fr); max-width: 560px; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.mode label { position: relative; cursor: pointer; }
+.mode input { position: absolute; inset: 0; opacity: 0; }
+.mode span { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; font-weight: 600; transition: background .12s, color .12s; }
+.mode svg { width: 20px; height: 20px; flex: none; }
+.mode input:checked + span { background: var(--accent); color: var(--accent-fg); }
+.mode input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: -3px; }
+.mode label + label span { border-inline-start: 1.5px solid var(--line); }
+
+/* drop zone */
+.drop {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  border: 2px dashed var(--line); border-radius: 10px; background: var(--surface);
+  padding: 20px 22px; transition: border-color .15s, background .15s; cursor: pointer;
+}
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.drop > svg { flex: none; width: 40px; height: 40px; color: var(--accent); }
+.drop .txt { flex: 1 1 240px; min-width: 0; }
+.drop .txt b { display: block; font-weight: 600; }
+.drop .txt span { color: var(--muted); font-size: .9rem; }
+.btn {
+  appearance: none; border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+  padding: 9px 16px; border-radius: 8px; cursor: pointer; font-weight: 500; line-height: 1.3;
+}
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+.btn.small { padding: 5px 12px; font-size: .88rem; }
+.btn.link { border: 0; background: none; color: var(--muted); padding: 6px 8px; text-decoration: underline; }
+.acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pages li .btn + .btn { margin-inline-start: 6px; }
+dialog.pv { padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); width: min(92vw, 880px); max-height: 92vh; overflow: hidden; }
+dialog.pv[open] { display: grid; grid-template-rows: auto 1fr auto; }
+dialog.pv::backdrop { background: rgba(0, 0, 0, .6); }
+.pvbar, .pvfoot { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 14px; }
+.pvfoot { justify-content: flex-start; border-top: 1px solid var(--line); }
+.pvbar { border-bottom: 1px solid var(--line); }
+.pvbody { display: flex; align-items: center; justify-content: center; padding: 12px; background: var(--surface-2); min-height: 120px; overflow: auto; }
+.pvbody img, .pvbody video { max-width: 100%; max-height: 68vh; display: block; }
+.pvbody audio { width: 100%; }
+input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* options */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: grid; gap: 16px; }
+.fmt { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.fmt.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fmt.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+select { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 10px; min-width: 0; width: 100%; }
+.zipnote { color: var(--muted); font-size: .85rem; }
+.fmt legend { padding: 0; margin-bottom: 8px; font: 600 1rem/1.4 var(--font-display); }
+.fmt label { position: relative; display: block; cursor: pointer; }
+.fmt input { position: absolute; opacity: 0; inset: 0; }
+.fmt .chip {
+  display: block; border: 1.5px solid var(--line); border-radius: 8px; padding: 9px 12px; height: 100%;
+  background: var(--bg); transition: border-color .12s, background .12s;
+}
+.fmt .chip b { display: block; font: 500 1.05rem/1.3 var(--font-mono); letter-spacing: .03em; }
+.fmt .chip small { display: block; color: var(--muted); font-size: .8rem; line-height: 1.4; margin-top: 2px; }
+.fmt input:checked + .chip { border-color: var(--accent); background: var(--accent-soft); }
+.fmt input:focus-visible + .chip { outline: 3px solid var(--accent); outline-offset: 2px; }
+.fmt input:disabled + .chip { opacity: .45; cursor: not-allowed; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px 22px; }
+.fields:empty, .fields:not(:has(.field:not([hidden]))) { display: none; }
+.field { display: grid; gap: 6px; min-width: 0; align-content: start; }
+.field > label, .field > .lbl { font-weight: 500; font-size: .92rem; }
+.field .row { display: flex; align-items: center; gap: 10px; }
+.field output { font-family: var(--font-mono); min-width: 3.4em; text-align: end; direction: ltr; }
+input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
+input[type=color] {
+  border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 3px; min-width: 0; width: 100%; height: 38px; cursor: pointer;
+}
+.check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.hint { margin: 0; color: var(--muted); font-size: .88rem; }
+.actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.status { color: var(--muted); font-size: .92rem; min-height: 1.4em; }
+
+/* results */
+.listhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.listhead .grp { display: flex; gap: 6px; flex-wrap: wrap; }
+ul.files { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.file { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 14px; align-items: start; }
+.thumb { width: 64px; height: 64px; border-radius: 6px; background: var(--surface-2); overflow: hidden; display: grid; place-items: center; color: var(--muted); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb span { font: 500 .8rem var(--font-mono); }
+.fname { font-weight: 600; overflow-wrap: anywhere; direction: ltr; text-align: start; unicode-bidi: plaintext; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; color: var(--muted); font-size: .86rem; margin-top: 2px; }
+.tag { font: 500 .75rem/1 var(--font-mono); background: var(--surface-2); border-radius: 4px; padding: 4px 6px; color: var(--fg); }
+.tag.ex { font-family: var(--font-body); background: var(--accent-soft); color: var(--accent); }
+.res { margin-top: 8px; display: grid; gap: 6px; font-size: .92rem; }
+.res .line { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+.work { color: var(--accent); }
+details.pages { font-size: .88rem; }
+details.pages summary { cursor: pointer; color: var(--muted); }
+details.pages ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; max-height: 240px; overflow-y: auto; }
+details.pages li { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.rm { appearance: none; border: 0; background: none; color: var(--muted); cursor: pointer; width: 32px; height: 32px; border-radius: 6px; font-size: 1.2rem; line-height: 1; }
+.rm:hover:not(:disabled) { background: var(--surface-2); color: var(--err); }
+.rm:disabled { opacity: .4; cursor: not-allowed; }
+.merged { background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 10px; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; }
+.empty { color: var(--muted); border: 1px dashed var(--line); border-radius: 10px; padding: 18px; }
+.note { color: var(--muted); font-size: .85rem; margin: 0; }
+.banner { border: 1px solid var(--warn); color: var(--warn); border-radius: 8px; padding: 8px 12px; font-size: .9rem; }
+.toastwrap { position: fixed; left: 0; right: 0; bottom: 0; pointer-events: none; display: flex; justify-content: center; padding: 16px max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.toast { background: var(--fg); color: var(--bg); border-radius: 8px; padding: 10px 16px; max-width: 520px; font-size: .92rem; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+.toast[hidden] { display: none; }
+@media (max-width: 640px) {
+  .fmt, .fmt.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .file { grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; }
+  .thumb { width: 52px; height: 52px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap" dir="rtl" lang="ar">
+  <header>
+    <h1>حوّلني</h1>
+    <p class="lead">حوّل الصور والفيديو وملفات PDF من صيغة إلى أخرى بأعلى جودة. كل شيء يتم داخل متصفحك، ولا يُرفع أي ملف إلى خادم.</p>
+  </header>
+
+  <div id="dlbanner" class="banner" hidden>الحفظ المباشر غير متاح في هذا العرض. افتح الصفحة من claude.ai في متصفح أو على الكمبيوتر لحفظ الملفات.</div>
+
+  <div class="mode" role="radiogroup" aria-label="نوع الملف">
+    <label><input type="radio" name="mode" value="image" checked><span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>
+      صورة</span></label>
+    <label><input type="radio" name="mode" value="video"><span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M17 10l4-2.5v9L17 14"/></svg>
+      فيديو</span></label>
+    <label><input type="radio" name="mode" value="compress"><span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>
+      ضغط الفيديو</span></label>
+  </div>
+
+  <label class="drop" id="drop" for="file">
+    <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M20 27V8M12 16l8-8 8 8"/><path d="M6 27v4a3 3 0 0 0 3 3h22a3 3 0 0 0 3-3v-4"/>
+    </svg>
+    <span class="txt"><b id="drop-b"></b><span id="drop-s"></span></span>
+    <span class="btn primary" aria-hidden="true">اختر ملفات</span>
+  </label>
+  <input id="file" type="file" multiple accept="image/*,video/*,.pdf,application/pdf,.svg">
+
+  <section class="panel" aria-labelledby="opt-h">
+    <fieldset class="fmt" id="fmt"></fieldset>
+
+    <div class="fields">
+      <div class="field" id="f-q">
+        <label for="q">جودة الضغط</label>
+        <div class="row"><input id="q" type="range" min="50" max="100" step="1" value="95"><output id="qo" for="q">95%</output></div>
+      </div>
+      <div class="field" id="f-bg">
+        <label for="bg">لون الخلفية للمناطق الشفافة</label>
+        <input id="bg" type="color" value="#ffffff">
+      </div>
+      <div class="field" id="f-level">
+        <label for="level">مستوى الضغط</label>
+        <select id="level">
+          <option value="light">خفيف: يحافظ على الدقة الأصلية</option>
+          <option value="medium" selected>متوسط: دقة 720p بحجم أصغر</option>
+          <option value="strong">قوي: دقة 480p لأصغر حجم</option>
+        </select>
+      </div>
+      <div class="field" id="f-merge">
+        <span class="lbl">عدة صور</span>
+        <label class="check"><input id="merge" type="checkbox" checked> ادمجها في ملف PDF واحد</label>
+      </div>
+    </div>
+
+    <p class="hint" id="hint"></p>
+
+    <div class="actions">
+      <button class="btn primary" id="go" type="button" disabled>حوّل الآن</button>
+      <button class="btn" id="cancel" type="button" hidden>إيقاف</button>
+      <span class="status" id="status" role="status" aria-live="polite"></span>
+    </div>
+  </section>
+
+  <section aria-labelledby="list-h">
+    <div class="listhead">
+      <h2 id="list-h">الملفات <span class="mono" id="count"></span></h2>
+      <div class="grp">
+        <button class="btn small" id="zipall" type="button" hidden>حفظ كل النتائج (ZIP)</button>
+        <button class="btn link small" id="clear" type="button" hidden>مسح الكل</button>
+      </div>
+    </div>
+    <div id="mergedbox" style="margin-top:10px" hidden></div>
+    <ul class="files" id="list" style="margin-top:10px"></ul>
+  </section>
+
+  <p class="note">يمكن حفظ PNG وJPG وWebP وGIF وPDF وMP4 وWebM مباشرة. أما BMP وTIFF وRAW وMP3 فيمنع التطبيق حفظها مباشرة، لذلك تُحفظ داخل ملف ZIP. إذا حوّلت أكثر من ملف يُحفظ الناتج داخل ZIP أيضاً. صيغة HEIC لا يدعمها المتصفح بعد.</p>
+</div>
+<div class="toastwrap"><div class="toast" id="toast" role="status" aria-live="polite" hidden></div></div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  try { document.documentElement.lang = "ar"; } catch (e) {}
+
+  var CDN = "https://cdnjs.cloudflare.com/ajax/libs/";
+  var LIB = {
+    pdfjs: { src: CDN + "pdf.js/3.11.174/pdf.min.js", extra: CDN + "pdf.js/3.11.174/pdf.worker.min.js" },
+    jspdf: { src: CDN + "jspdf/2.5.1/jspdf.umd.min.js" },
+    jszip: { src: CDN + "jszip/3.10.1/jszip.min.js" }
+  };
+  var loading = {};
+  function script(src) {
+    if (loading[src]) return loading[src];
+    loading[src] = new Promise(function (ok, no) {
+      var s = document.createElement("script");
+      s.src = src; s.onload = ok;
+      s.onerror = function () { delete loading[src]; no(new Error("تعذّر تحميل مكتبة التحويل. تحقق من الاتصال بالإنترنت.")); };
+      document.head.appendChild(s);
+    });
+    return loading[src];
+  }
+  async function lib(name) {
+    var l = LIB[name];
+    await script(l.src);
+    if (l.extra) { try { await script(l.extra); } catch (e) {} }
+    if (name === "pdfjs" && window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = l.extra;
+  }
+
+  /* ---------- helpers ---------- */
+  function h(tag, props) {
+    var e = document.createElement(tag);
+    var p = props || {};
+    Object.keys(p).forEach(function (k) {
+      var v = p[k];
+      if (k === "class") e.className = v;
+      else if (k === "text") e.textContent = v;
+      else if (k.indexOf("on") === 0) e.addEventListener(k.slice(2), v);
+      else if (v === true) e.setAttribute(k, "");
+      else if (v !== false && v != null) e.setAttribute(k, v);
+    });
+    for (var i = 2; i < arguments.length; i++) {
+      var kids = [].concat(arguments[i]);
+      kids.forEach(function (c) { if (c != null && c !== false) e.append(c); });
+    }
+    return e;
+  }
+  function fmtSize(b) {
+    if (b < 1024) return b + " B";
+    if (b < 1048576) return (b / 1024).toFixed(1) + " KB";
+    if (b < 1073741824) return (b / 1048576).toFixed(2) + " MB";
+    return (b / 1073741824).toFixed(2) + " GB";
+  }
+  function fmtDur(s) {
+    if (!isFinite(s)) return "";
+    s = Math.round(s);
+    var m = Math.floor(s / 60), r = s % 60;
+    return m + ":" + (r < 10 ? "0" : "") + r;
+  }
+  var MAXAREA = { gif: 16e6, bmp: 48e6, tiff: 48e6, raw: 48e6 };
+  function clampDims(w, h2, maxA) {
+    var k = Math.min(1, 16000 / Math.max(w, h2), Math.sqrt((maxA || 120e6) / (w * h2)));
+    return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h2 * k))];
+  }
+  function toBlob(c, type, q) { return new Promise(function (r) { c.toBlob(r, type, q); }); }
+  function draw(img, w, h2, bg) {
+    var c = document.createElement("canvas");
+    c.width = w; c.height = h2;
+    var x = c.getContext("2d");
+    if (bg) { x.fillStyle = bg; x.fillRect(0, 0, w, h2); }
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
+    x.drawImage(img, 0, 0, w, h2);
+    return c;
+  }
+  var toastTimer = 0;
+  function toast(msg) {
+    var t = $("#toast");
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, 5200);
+  }
+
+  /* ---------- state ---------- */
+  var FORMATS = {
+    image: [
+      { v: "png", t: "PNG", d: "بدون فقد في الجودة ويحافظ على الشفافية" },
+      { v: "jpg", t: "JPG", d: "مناسب للصور بحجم أصغر" },
+      { v: "webp", t: "WebP", d: "جودة عالية بحجم أصغر من JPG" },
+      { v: "gif", t: "GIF", d: "256 لوناً فقط، يناسب الرسوم والشعارات" },
+      { v: "bmp", t: "BMP", d: "بدون ضغط، يُحفظ داخل ZIP" },
+      { v: "tiff", t: "TIFF", d: "بدون ضغط للأرشفة والطباعة، يُحفظ داخل ZIP" },
+      { v: "raw", t: "RAW", d: "بيانات البكسلات الخام RGBA، يُحفظ داخل ZIP" },
+      { v: "pdf", t: "PDF", d: "حوّل الصور إلى مستند" }
+    ],
+    video: [
+      { v: "mp4", t: "MP4", d: "يعمل على أغلب الأجهزة والتطبيقات" },
+      { v: "webm", t: "WebM", d: "مناسب للمواقع وبحجم أصغر" },
+      { v: "mkv", t: "MKV", d: "حاوية مرنة، يُحفظ داخل ZIP" },
+      { v: "gif", t: "GIF", d: "صورة متحركة من أول 20 ثانية بعرض 480 بكسل" },
+      { v: "mp3", t: "MP3", d: "الصوت فقط من الفيديو، يُحفظ داخل ZIP" },
+      { v: "wav", t: "WAV", d: "الصوت فقط بدون ضغط، يُحفظ داخل ZIP" }
+    ],
+    compress: [
+      { v: "mp4", t: "MP4", d: "يعمل على أغلب الأجهزة والتطبيقات" },
+      { v: "webm", t: "WebM", d: "مناسب للمواقع وغالباً بحجم أصغر" }
+    ]
+  };
+  var TEXT = {
+    image: {
+      b: "اسحب الصور أو ملفات PDF هنا أو اضغط للاختيار",
+      s: "PNG ‏· JPG ‏· WebP ‏· GIF ‏· BMP ‏· SVG ‏· AVIF ‏· PDF. يمكنك لصق صورة أيضاً.",
+      hint: "حجم الصورة ودقة صفحات PDF تُضبط تلقائياً للحصول على أعلى جودة."
+    },
+    video: {
+      b: "اسحب الفيديوهات هنا أو اضغط للاختيار",
+      s: "MP4 ‏· WebM ‏· MOV ‏· وأي فيديو يستطيع المتصفح تشغيله.",
+      hint: "الدقة والجودة تُضبطان تلقائياً. تحويل MP4 وWebM وMKV يتم بسرعة تشغيل الفيديو الطبيعية، فالفيديو الذي مدته دقيقة يحتاج دقيقة تقريباً، فاترك الصفحة ظاهرة أثناء التحويل. استخراج GIF وMP3 وWAV أسرع بكثير."
+    },
+    compress: {
+      b: "اسحب الفيديوهات التي تريد تصغير حجمها هنا أو اضغط للاختيار",
+      s: "MP4 ‏· WebM ‏· MOV ‏· وأي فيديو يستطيع المتصفح تشغيله.",
+      hint: "كلما زاد الضغط قلّ الحجم وقلّت الدقة والجودة. إذا كان الفيديو مضغوطاً أصلاً فقد لا ينقص حجمه كثيراً. يُعاد ترميز الفيديو بسرعة تشغيله الطبيعية، فاترك الصفحة ظاهرة أثناء التحويل."
+    }
+  };
+  var items = [], merged = null, uid = 0, busy = false, cancel = false;
+  var mode = "image", sel = { image: "png", video: "mp4", compress: "mp4" };
+  var dl = null, dlState = "pending";
+  var standalone = !(window.claude && window.claude.use);
+  var dlP = standalone ? Promise.resolve(null) : window.claude.use("downloads");
+  dlP.then(function (d) {
+    dl = d; dlState = d ? "ok" : (standalone ? "web" : "none");
+    $("#dlbanner").hidden = !!d || standalone; render();
+  }, function () { dlState = standalone ? "web" : "none"; $("#dlbanner").hidden = standalone; render(); });
+  function webSave(name, blob) {
+    try {
+      var u = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = u; a.download = name; a.style.display = "none";
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { a.remove(); URL.revokeObjectURL(u); }, 4000);
+    } catch (e) { toast("تعذّر حفظ الملف."); }
+  }
+
+  function inMode(it) { return mode === "image" ? it.kind !== "video" : it.kind === "video"; }
+  function vis() { return items.filter(inMode); }
+
+  function opts() {
+    return {
+      target: sel[mode],
+      q: +$("#q").value / 100,
+      bg: $("#bg").value || "#ffffff",
+      merge: $("#merge").checked,
+      compress: mode === "compress",
+      level: $("#level").value
+    };
+  }
+
+  /* ---------- mode and formats ---------- */
+  function buildFormats() {
+    var fs = $("#fmt");
+    fs.replaceChildren();
+    fs.className = "fmt" + (mode === "video" ? " three" : mode === "compress" ? " two" : "");
+    fs.append(h("legend", { id: "opt-h", text: "حوّل إلى" }));
+    FORMATS[mode].forEach(function (f) {
+      var inp = h("input", { type: "radio", name: "target", value: f.v });
+      if (sel[mode] === f.v) inp.checked = true;
+      inp.addEventListener("change", function () { sel[mode] = f.v; render(); });
+      fs.append(h("label", {}, inp, h("span", { class: "chip" }, h("b", { text: f.t }), h("small", { text: f.d }))));
+    });
+  }
+  function setMode(m) {
+    if (m !== mode && m !== "image" && mode !== "image") {
+      items.forEach(function (it) { if (it.kind === "video") { it.outputs = []; it.status = "idle"; it.msg = ""; } });
+    }
+    mode = m;
+    var r = document.querySelector('input[name="mode"][value="' + m + '"]');
+    if (r) r.checked = true;
+    $("#drop-b").textContent = TEXT[m].b;
+    $("#drop-s").textContent = TEXT[m].s;
+    $("#hint").textContent = TEXT[m].hint;
+    buildFormats();
+    render();
+  }
+
+  /* ---------- reading files ---------- */
+  function kindOf(f) {
+    var n = f.name || "", t = f.type || "";
+    if (t === "application/pdf" || /\.pdf$/i.test(n)) return "pdf";
+    if (t.indexOf("video/") === 0 || /\.(mp4|m4v|webm|mov|mkv|avi|ogv|3gp)$/i.test(n)) return "video";
+    if (t.indexOf("image/") === 0 || /\.(png|jpe?g|webp|gif|bmp|svg|avif|ico)$/i.test(n)) return "image";
+    return null;
+  }
+  function svgSize(text) {
+    try {
+      var d = new DOMParser().parseFromString(text, "image/svg+xml").documentElement;
+      var w = parseFloat(d.getAttribute("width")), h2 = parseFloat(d.getAttribute("height"));
+      if (w > 0 && h2 > 0) return { w: w, h: h2 };
+      var vb = (d.getAttribute("viewBox") || "").split(/[\s,]+/).map(parseFloat);
+      if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) return { w: vb[2], h: vb[3] };
+    } catch (e) {}
+    return null;
+  }
+  async function loadImage(file) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.src = url;
+    try { await img.decode(); } catch (e) { URL.revokeObjectURL(url); throw e; }
+    var w = img.naturalWidth, h2 = img.naturalHeight;
+    if (file.type === "image/svg+xml" || /\.svg$/i.test(file.name)) {
+      var d = svgSize(await file.text());
+      if (d) { w = d.w; h2 = d.h; }
+      if (!w || !h2) { w = 1024; h2 = 1024; }
+      var k = Math.max(1, 2000 / Math.max(w, h2));
+      w = Math.round(w * k); h2 = Math.round(h2 * k);
+    }
+    return { img: img, url: url, w: w, h: h2 };
+  }
+  async function loadVideo(file) {
+    var url = URL.createObjectURL(file);
+    var v = document.createElement("video");
+    v.preload = "metadata"; v.muted = true; v.playsInline = true; v.src = url;
+    try {
+      await new Promise(function (ok, no) {
+        v.onloadedmetadata = ok;
+        v.onerror = function () { no(new Error("video")); };
+      });
+      if (!v.videoWidth || !v.videoHeight) throw new Error("video");
+    } catch (e) { URL.revokeObjectURL(url); throw e; }
+    var w = v.videoWidth, h2 = v.videoHeight, dur = v.duration, thumb = null;
+    try {
+      v.currentTime = Math.min(1, (dur || 0) / 2);
+      await new Promise(function (ok) { v.onseeked = ok; setTimeout(ok, 2500); });
+      var c = document.createElement("canvas"), k = 128 / Math.max(w, h2);
+      c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h2 * k));
+      c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+      thumb = c.toDataURL("image/jpeg", 0.8);
+    } catch (e) {}
+    v.removeAttribute("src"); v.load();
+    return { url: url, w: w, h: h2, dur: dur, thumb: thumb };
+  }
+  async function addFiles(files, extra) {
+    var added = [];
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i], kind = kindOf(f);
+      if (!kind) { toast("الصيغة غير مدعومة: " + f.name); continue; }
+      var m = (f.name || "").match(/\.([^.]+)$/);
+      var it = {
+        id: ++uid, file: f, kind: kind, name: f.name || "file",
+        base: (f.name || "file").replace(/\.[^.]+$/, "") || "file",
+        ext: (m ? m[1] : kind).toUpperCase(), size: f.size,
+        status: "idle", msg: "", outputs: [], example: !!(extra && extra.example)
+      };
+      if (kind === "image") {
+        try { Object.assign(it, await loadImage(f)); }
+        catch (e) { toast("تعذّر قراءة الصورة: " + f.name + ". بعض الصيغ مثل HEIC لا يدعمها المتصفح."); continue; }
+      } else if (kind === "video") {
+        try { Object.assign(it, await loadVideo(f)); }
+        catch (e) { toast("تعذّر قراءة الفيديو: " + f.name + ". قد يكون ترميزه غير مدعوم في هذا المتصفح."); continue; }
+      }
+      items.push(it); added.push(it);
+    }
+    merged = null;
+    if (added.length && !added.some(inMode)) setMode(added[0].kind === "video" ? "video" : "image");
+    else render();
+  }
+  function revoke(it) { if (it.url) URL.revokeObjectURL(it.url); }
+  function removeItem(id) {
+    var i = items.findIndex(function (x) { return x.id === id; });
+    if (i < 0) return;
+    revoke(items[i]);
+    items.splice(i, 1); merged = null; render();
+  }
+
+  /* ---------- conversion ---------- */
+  /* ----- encoders for formats the canvas cannot write ----- */
+  function encodeBmp(px, w, h2) {
+    var rs = (w * 3 + 3) & ~3, size = 54 + rs * h2, buf = new ArrayBuffer(size), dv = new DataView(buf), u = new Uint8Array(buf);
+    u[0] = 66; u[1] = 77; dv.setUint32(2, size, true); dv.setUint32(10, 54, true);
+    dv.setUint32(14, 40, true); dv.setInt32(18, w, true); dv.setInt32(22, h2, true);
+    dv.setUint16(26, 1, true); dv.setUint16(28, 24, true);
+    dv.setUint32(34, rs * h2, true); dv.setUint32(38, 2835, true); dv.setUint32(42, 2835, true);
+    var p = 54;
+    for (var y = h2 - 1; y >= 0; y--) {
+      var i = y * w * 4, q = p;
+      for (var x = 0; x < w; x++, i += 4) { u[q++] = px[i + 2]; u[q++] = px[i + 1]; u[q++] = px[i]; }
+      p += rs;
+    }
+    return u;
+  }
+  function encodeTiff(px, w, h2) {
+    var N = 11, ifdEnd = 8 + 2 + N * 12 + 4, bpsOff = ifdEnd, dataOff = bpsOff + 8, n = w * h2 * 4;
+    var buf = new ArrayBuffer(dataOff + n), dv = new DataView(buf), u = new Uint8Array(buf);
+    dv.setUint8(0, 73); dv.setUint8(1, 73); dv.setUint16(2, 42, true); dv.setUint32(4, 8, true);
+    var p = 8; dv.setUint16(p, N, true); p += 2;
+    function e(tag, type, count, val) {
+      dv.setUint16(p, tag, true); dv.setUint16(p + 2, type, true); dv.setUint32(p + 4, count, true);
+      if (type === 3 && count === 1) dv.setUint16(p + 8, val, true); else dv.setUint32(p + 8, val, true);
+      p += 12;
+    }
+    e(256, 4, 1, w); e(257, 4, 1, h2); e(258, 3, 4, bpsOff); e(259, 3, 1, 1); e(262, 3, 1, 2);
+    e(273, 4, 1, dataOff); e(277, 3, 1, 4); e(278, 4, 1, h2); e(279, 4, 1, n); e(284, 3, 1, 1); e(338, 3, 1, 2);
+    dv.setUint32(p, 0, true);
+    for (var k = 0; k < 4; k++) dv.setUint16(bpsOff + k * 2, 8, true);
+    u.set(px, dataOff);
+    return u;
+  }
+  function gifPalette(px, n) {
+    var step = Math.max(1, Math.floor(n / 60000)), pts = [], i;
+    for (i = 0; i < n; i += step) pts.push([px[i * 4], px[i * 4 + 1], px[i * 4 + 2]]);
+    var boxes = [pts];
+    while (boxes.length < 256) {
+      var bi = -1, best = 1;
+      for (i = 0; i < boxes.length; i++) if (boxes[i].length > best) { best = boxes[i].length; bi = i; }
+      if (bi < 0) break;
+      var b = boxes[bi], mn = [255, 255, 255], mx = [0, 0, 0];
+      b.forEach(function (p) { for (var c = 0; c < 3; c++) { if (p[c] < mn[c]) mn[c] = p[c]; if (p[c] > mx[c]) mx[c] = p[c]; } });
+      var ch = 0, r0 = mx[0] - mn[0], r1 = mx[1] - mn[1], r2 = mx[2] - mn[2];
+      if (r1 >= r0 && r1 >= r2) ch = 1; else if (r2 >= r0 && r2 >= r1) ch = 2;
+      if (Math.max(r0, r1, r2) === 0) { boxes[bi] = b.slice(0, 1); continue; }
+      b.sort(function (a, c) { return a[ch] - c[ch]; });
+      var mid = b.length >> 1;
+      boxes.splice(bi, 1, b.slice(0, mid), b.slice(mid));
+    }
+    var pal = new Uint8Array(768);
+    boxes.forEach(function (b, k) {
+      var s = [0, 0, 0];
+      b.forEach(function (p) { s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; });
+      for (var c = 0; c < 3; c++) pal[k * 3 + c] = Math.round(s[c] / b.length);
+    });
+    return { pal: pal, count: boxes.length };
+  }
+  function gifIndex(px, w, h2, P) {
+    var pal = P.pal, cnt = P.count, idx = new Uint8Array(w * h2), cache = new Int16Array(32768).fill(-1);
+    var cur = new Float32Array((w + 2) * 3), nxt = new Float32Array((w + 2) * 3), tmp;
+    for (var y = 0; y < h2; y++) {
+      nxt.fill(0);
+      for (var x = 0; x < w; x++) {
+        var i = (y * w + x) * 4, o = (x + 1) * 3;
+        var r = px[i] + cur[o], g = px[i + 1] + cur[o + 1], b = px[i + 2] + cur[o + 2];
+        r = r < 0 ? 0 : r > 255 ? 255 : r; g = g < 0 ? 0 : g > 255 ? 255 : g; b = b < 0 ? 0 : b > 255 ? 255 : b;
+        var key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3), k = cache[key];
+        if (k < 0) {
+          var cr = (r & 248) | 4, cg = (g & 248) | 4, cb = (b & 248) | 4, bd = 1e9;
+          for (var j = 0; j < cnt; j++) {
+            var dr = pal[j * 3] - cr, dg = pal[j * 3 + 1] - cg, db = pal[j * 3 + 2] - cb, d = dr * dr + dg * dg + db * db;
+            if (d < bd) { bd = d; k = j; }
+          }
+          cache[key] = k;
+        }
+        idx[y * w + x] = k;
+        var er = r - pal[k * 3], eg = g - pal[k * 3 + 1], eb = b - pal[k * 3 + 2];
+        cur[o + 3] += er * 0.4375; cur[o + 4] += eg * 0.4375; cur[o + 5] += eb * 0.4375;
+        nxt[o - 3] += er * 0.1875; nxt[o - 2] += eg * 0.1875; nxt[o - 1] += eb * 0.1875;
+        nxt[o] += er * 0.3125; nxt[o + 1] += eg * 0.3125; nxt[o + 2] += eb * 0.3125;
+        nxt[o + 3] += er * 0.0625; nxt[o + 4] += eg * 0.0625; nxt[o + 5] += eb * 0.0625;
+      }
+      tmp = cur; cur = nxt; nxt = tmp;
+    }
+    return idx;
+  }
+  function gifLzw(idx, minCode) {
+    var clear = 1 << minCode, eoi = clear + 1, next = eoi + 1, size = minCode + 1;
+    var out = [], cur = 0, bits = 0;
+    function put(code) { cur |= code << bits; bits += size; while (bits >= 8) { out.push(cur & 255); cur >>>= 8; bits -= 8; } }
+    var dict = new Map();
+    put(clear);
+    var prefix = idx[0];
+    for (var i = 1; i < idx.length; i++) {
+      var k = idx[i], key = prefix * 256 + k, v = dict.get(key);
+      if (v !== undefined) { prefix = v; continue; }
+      put(prefix);
+      if (next < 4096) {
+        dict.set(key, next++);
+        if (next > (1 << size) && size < 12) size++;
+      } else {
+        put(clear); dict.clear(); next = eoi + 1; size = minCode + 1;
+      }
+      prefix = k;
+    }
+    put(prefix); put(eoi);
+    if (bits > 0) out.push(cur & 255);
+    return out;
+  }
+  function encodeGif(px, w, h2) {
+    var P = gifPalette(px, w * h2), idx = gifIndex(px, w, h2, P), data = gifLzw(idx, 8);
+    var head = [71, 73, 70, 56, 57, 97, w & 255, w >> 8, h2 & 255, h2 >> 8, 0xF7, 0, 0];
+    var u8 = new Uint8Array(13 + 768 + 10 + 1 + data.length + Math.ceil(data.length / 255) + 2), p = 0, i;
+    for (i = 0; i < 13; i++) u8[p++] = head[i];
+    for (i = 0; i < 768; i++) u8[p++] = P.pal[i];
+    u8[p++] = 0x2C; u8[p++] = 0; u8[p++] = 0; u8[p++] = 0; u8[p++] = 0;
+    u8[p++] = w & 255; u8[p++] = w >> 8; u8[p++] = h2 & 255; u8[p++] = h2 >> 8; u8[p++] = 0;
+    u8[p++] = 8;
+    for (i = 0; i < data.length; i += 255) {
+      var n = Math.min(255, data.length - i);
+      u8[p++] = n;
+      for (var j = 0; j < n; j++) u8[p++] = data[i + j];
+    }
+    u8[p++] = 0; u8[p++] = 0x3B;
+    return u8.subarray(0, p);
+  }
+  var MIME = { png: "image/png", jpg: "image/jpeg", webp: "image/webp" };
+  var BG_FORMATS = { jpg: 1, gif: 1, bmp: 1 };
+  function tick() { return new Promise(function (r) { setTimeout(r, 0); }); }
+  async function encodeCanvas(c, o, name) {
+    var t = o.target, blob;
+    if (MIME[t]) {
+      blob = await toBlob(c, MIME[t], t === "png" ? undefined : o.q);
+      if (!blob) throw new Error("فشل إنشاء الملف.");
+      if (blob.type !== MIME[t]) throw new Error("هذا المتصفح لا يدعم الحفظ بصيغة " + t.toUpperCase() + ".");
+    } else {
+      await tick();
+      var w = c.width, h2 = c.height, px = c.getContext("2d").getImageData(0, 0, w, h2).data, bytes;
+      if (t === "gif") bytes = encodeGif(px, w, h2);
+      else if (t === "bmp") bytes = encodeBmp(px, w, h2);
+      else if (t === "tiff") bytes = encodeTiff(px, w, h2);
+      else { bytes = px; name = name.replace(/\.raw$/, "-" + w + "x" + h2 + "-rgba.raw"); }
+      blob = new Blob([bytes], { type: "application/octet-stream" });
+    }
+    return { name: name, blob: blob, size: blob.size };
+  }
+  async function imgToRaster(it, o) {
+    var d = clampDims(it.w, it.h, MAXAREA[o.target]);
+    var c = draw(it.img, d[0], d[1], BG_FORMATS[o.target] ? o.bg : null);
+    var out = await encodeCanvas(c, o, it.base + "." + o.target);
+    c.width = c.height = 0;
+    return [out];
+  }
+  async function makePdf(list, o) {
+    await lib("jspdf");
+    var jsPDF = window.jspdf.jsPDF, doc = null;
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i];
+      var d = clampDims(it.w, it.h), w = d[0], h2 = d[1];
+      var c = draw(it.img, w, h2, o.bg);
+      var jpeg = it.file.type === "image/jpeg";
+      var data = jpeg ? c.toDataURL("image/jpeg", 0.95) : c.toDataURL("image/png");
+      var pw = Math.min(w * 0.75, 14400), ph = Math.min(h2 * 0.75, 14400);
+      var or = pw > ph ? "l" : "p";
+      if (!doc) doc = new jsPDF({ unit: "pt", format: [pw, ph], orientation: or, compress: true });
+      else doc.addPage([pw, ph], or);
+      doc.addImage(data, jpeg ? "JPEG" : "PNG", 0, 0, pw, ph, undefined, "FAST");
+      c.width = c.height = 0;
+    }
+    return doc.output("blob");
+  }
+  async function pdfToRaster(it, o, progress) {
+    await lib("pdfjs");
+    var buf = new Uint8Array(await it.file.arrayBuffer());
+    var pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+    var n = pdf.numPages, out = [];
+    it.pages = n;
+    var dpi = n > 60 ? 150 : 200;
+    var pad = String(n).length;
+    for (var p = 1; p <= n; p++) {
+      if (cancel) throw new Error("أُوقف التحويل.");
+      progress(p, n);
+      var pg = await pdf.getPage(p);
+      var sc = dpi / 72, vp = pg.getViewport({ scale: sc });
+      var d = clampDims(Math.ceil(vp.width), Math.ceil(vp.height), MAXAREA[o.target]);
+      if (d[0] < vp.width) vp = pg.getViewport({ scale: sc * d[0] / vp.width });
+      var c = document.createElement("canvas");
+      c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+      var x = c.getContext("2d");
+      x.fillStyle = BG_FORMATS[o.target] ? o.bg : "#ffffff";
+      x.fillRect(0, 0, c.width, c.height);
+      await pg.render({ canvasContext: x, viewport: vp }).promise;
+      var num = n === 1 ? "" : "-" + String(p).padStart(pad, "0");
+      out.push(await encodeCanvas(c, o, it.base + num + "." + o.target));
+      c.width = c.height = 0; pg.cleanup();
+    }
+    pdf.destroy();
+    return out;
+  }
+  function pickMime(target) {
+    if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return null;
+    var c = target === "mp4"
+      ? ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4;codecs=avc1", "video/mp4"]
+      : target === "mkv"
+        ? ["video/x-matroska;codecs=avc1,opus", "video/x-matroska;codecs=avc1", "video/x-matroska;codecs=vp9,opus", "video/x-matroska"]
+        : ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm;codecs=vp9", "video/webm"];
+    for (var i = 0; i < c.length; i++) if (MediaRecorder.isTypeSupported(c[i])) return c[i];
+    return null;
+  }
+  var LEVELS = {
+    light: { maxH: 100000, bpp: 0.07, abps: 128000 },
+    medium: { maxH: 720, bpp: 0.06, abps: 96000 },
+    strong: { maxH: 480, bpp: 0.05, abps: 64000 }
+  };
+  function even(n) { return Math.max(2, Math.round(n / 2) * 2); }
+  function seekTo(v, t) {
+    return new Promise(function (ok) {
+      var fin = false;
+      function f() { if (fin) return; fin = true; v.removeEventListener("seeked", f); ok(); }
+      v.addEventListener("seeked", f);
+      v.currentTime = t;
+      setTimeout(f, 3000);
+    });
+  }
+  async function openVideo(it) {
+    var v = document.createElement("video");
+    v.playsInline = true; v.preload = "auto"; v.src = it.url;
+    await new Promise(function (ok, no) {
+      v.onloadeddata = ok;
+      v.onerror = function () { no(new Error("تعذّرت قراءة الفيديو.")); };
+    });
+    return v;
+  }
+  async function decodeAudio(it) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) throw new Error("هذا المتصفح لا يدعم استخراج الصوت.");
+    var ac = new AC({ sampleRate: 44100 }), ab;
+    try { ab = await ac.decodeAudioData(await it.file.arrayBuffer()); }
+    catch (e) { try { ac.close(); } catch (e2) {} throw new Error("لا يوجد صوت يمكن قراءته في هذا الفيديو."); }
+    try { ac.close(); } catch (e) {}
+    var ch = Math.min(2, ab.numberOfChannels);
+    function to16(f) {
+      var o = new Int16Array(f.length);
+      for (var i = 0; i < f.length; i++) { var s = f[i] < -1 ? -1 : f[i] > 1 ? 1 : f[i]; o[i] = s < 0 ? s * 32768 : s * 32767; }
+      return o;
+    }
+    return { L: to16(ab.getChannelData(0)), R: ch > 1 ? to16(ab.getChannelData(1)) : null, ch: ch };
+  }
+  function encodeWav(a, sr) {
+    var n = a.L.length, ch = a.ch, dataLen = n * ch * 2, buf = new ArrayBuffer(44 + dataLen), dv = new DataView(buf);
+    function ws(off, s) { for (var i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); }
+    ws(0, "RIFF"); dv.setUint32(4, 36 + dataLen, true); ws(8, "WAVE"); ws(12, "fmt ");
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, ch, true);
+    dv.setUint32(24, sr, true); dv.setUint32(28, sr * ch * 2, true); dv.setUint16(32, ch * 2, true); dv.setUint16(34, 16, true);
+    ws(36, "data"); dv.setUint32(40, dataLen, true);
+    var p = 44;
+    for (var i = 0; i < n; i++) {
+      dv.setInt16(p, a.L[i], true); p += 2;
+      if (ch > 1) { dv.setInt16(p, a.R[i], true); p += 2; }
+    }
+    return new Blob([buf], { type: "audio/wav" });
+  }
+  async function videoToAudio(it, o, progress) {
+    if (o.target === "mp3") {
+      await script("https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js");
+      if (!window.lamejs) throw new Error("تعذّر تحميل مشفّر MP3.");
+    }
+    var a = await decodeAudio(it);
+    if (o.target === "wav") {
+      var wb = encodeWav(a, 44100);
+      return [{ name: it.base + ".wav", blob: wb, size: wb.size }];
+    }
+    var enc = new window.lamejs.Mp3Encoder(a.ch, 44100, 192), out = [], blk = 1152, n = a.L.length, steps = 0;
+    for (var i = 0; i < n; i += blk) {
+      if (cancel) throw new Error("أُوقف التحويل.");
+      var buf = a.ch > 1 ? enc.encodeBuffer(a.L.subarray(i, i + blk), a.R.subarray(i, i + blk)) : enc.encodeBuffer(a.L.subarray(i, i + blk));
+      if (buf.length) out.push(new Uint8Array(buf));
+      if (++steps % 300 === 0) { progress(i / n); await tick(); }
+    }
+    var end = enc.flush();
+    if (end.length) out.push(new Uint8Array(end));
+    var blob = new Blob(out, { type: "audio/mpeg" });
+    return [{ name: it.base + ".mp3", blob: blob, size: blob.size }];
+  }
+  function gifSubBlocks(data) {
+    var u = new Uint8Array(data.length + Math.ceil(data.length / 255) + 1), p = 0;
+    for (var i = 0; i < data.length; i += 255) {
+      var n = Math.min(255, data.length - i);
+      u[p++] = n;
+      for (var j = 0; j < n; j++) u[p++] = data[i + j];
+    }
+    u[p++] = 0;
+    return u.subarray(0, p);
+  }
+  function encodeGifAnim(frames, w, h2, fps) {
+    var n = w * h2, per = Math.max(1, Math.floor(60000 / frames.length)), samp = new Uint8ClampedArray(frames.length * per * 4), c = 0;
+    frames.forEach(function (f) {
+      var step = Math.max(1, Math.floor(n / per));
+      for (var i = 0, k = 0; i < n && k < per; i += step, k++) { samp[c++] = f[i * 4]; samp[c++] = f[i * 4 + 1]; samp[c++] = f[i * 4 + 2]; samp[c++] = 255; }
+    });
+    var P = gifPalette(samp, c / 4);
+    var delay = Math.max(2, Math.round(100 / fps));
+    var parts = [];
+    var head = new Uint8Array(13 + 768 + 19);
+    var hb = [71, 73, 70, 56, 57, 97, w & 255, w >> 8, h2 & 255, h2 >> 8, 0xF7, 0, 0], p = 0, i;
+    for (i = 0; i < 13; i++) head[p++] = hb[i];
+    for (i = 0; i < 768; i++) head[p++] = P.pal[i];
+    var app = [0x21, 0xFF, 0x0B, 78, 69, 84, 83, 67, 65, 80, 69, 50, 46, 48, 3, 1, 0, 0, 0];
+    for (i = 0; i < app.length; i++) head[p++] = app[i];
+    parts.push(head);
+    frames.forEach(function (f) {
+      var data = gifLzw(gifIndex(f, w, h2, P), 8);
+      parts.push(new Uint8Array([0x21, 0xF9, 4, 4, delay & 255, delay >> 8, 0, 0, 0x2C, 0, 0, 0, 0, w & 255, w >> 8, h2 & 255, h2 >> 8, 0, 8]));
+      parts.push(gifSubBlocks(data));
+    });
+    parts.push(new Uint8Array([0x3B]));
+    return new Blob(parts, { type: "image/gif" });
+  }
+  async function videoToGif(it, progress) {
+    var v = await openVideo(it);
+    var fps = 10, dur = Math.min(it.dur || 1, 20), n = Math.max(1, Math.floor(dur * fps));
+    var tw = Math.min(480, it.w), th = Math.max(1, Math.round(it.h * tw / it.w));
+    var c = document.createElement("canvas"); c.width = tw; c.height = th;
+    var x = c.getContext("2d", { willReadFrequently: true }), frames = [];
+    x.imageSmoothingQuality = "high";
+    for (var i = 0; i < n; i++) {
+      if (cancel) throw new Error("أُوقف التحويل.");
+      await seekTo(v, i / fps + 0.001);
+      x.drawImage(v, 0, 0, tw, th);
+      frames.push(x.getImageData(0, 0, tw, th).data);
+      progress((i + 1) / n);
+    }
+    v.removeAttribute("src"); v.load();
+    await tick();
+    var blob = encodeGifAnim(frames, tw, th, fps);
+    return [{ name: it.base + ".gif", blob: blob, size: blob.size }];
+  }
+  async function videoConvert(it, o, progress) {
+    if (o.target === "mp3" || o.target === "wav") return videoToAudio(it, o, progress);
+    if (o.target === "gif") return videoToGif(it, progress);
+    var mime = pickMime(o.target);
+    if (!mime) throw new Error("هذا المتصفح لا يدعم تحويل الفيديو إلى " + o.target.toUpperCase() + ". جرّب Chrome أو Edge على الكمبيوتر.");
+    var plan = o.compress ? LEVELS[o.level] || LEVELS.medium : null;
+    var v = await openVideo(it);
+    var cap = null;
+    function getCap() {
+      if (!cap) cap = v.captureStream ? v.captureStream() : (v.mozCaptureStream ? v.mozCaptureStream() : null);
+      return cap;
+    }
+    var tw = it.w, th = it.h, scaled = false, tracks = [], running = true, cs = null;
+    if (plan && th > plan.maxH) { tw = even(it.w * plan.maxH / it.h); th = plan.maxH; scaled = true; }
+    var cctx = null;
+    if (scaled) {
+      var cv = document.createElement("canvas"); cv.width = tw; cv.height = th;
+      cctx = cv.getContext("2d");
+      cctx.imageSmoothingQuality = "high";
+      cs = cv.captureStream();
+      tracks.push(cs.getVideoTracks()[0]);
+    } else {
+      var c0 = getCap();
+      if (!c0 || !c0.getVideoTracks().length) throw new Error("هذا المتصفح لا يدعم تحويل الفيديو. جرّب Chrome أو Edge على الكمبيوتر.");
+      tracks.push(c0.getVideoTracks()[0]);
+    }
+    var ac = null;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      ac = new AC();
+      if (ac.state === "suspended") await ac.resume();
+      var src = ac.createMediaElementSource(v);
+      var dest = ac.createMediaStreamDestination();
+      src.connect(dest);
+      var at = dest.stream.getAudioTracks()[0];
+      if (at) tracks.push(at);
+    } catch (e) {
+      ac = null;
+      var c1 = getCap();
+      if (c1) c1.getAudioTracks().forEach(function (t) { tracks.push(t); });
+    }
+    var bps = plan
+      ? Math.round(Math.min(12e6, Math.max(3e5, tw * th * 30 * plan.bpp)))
+      : Math.round(Math.min(25e6, Math.max(2.5e6, it.w * it.h * 30 * 0.12)));
+    var rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: bps, audioBitsPerSecond: plan ? plan.abps : 192000 });
+    var chunks = [];
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    var stopped = new Promise(function (ok, no) {
+      rec.onstop = ok;
+      rec.onerror = function (e) { no((e && e.error) || new Error("فشل تسجيل الفيديو.")); };
+    });
+    function frame() {
+      if (!running) return;
+      cctx.drawImage(v, 0, 0, tw, th);
+      if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(frame); else requestAnimationFrame(frame);
+    }
+    var ended = new Promise(function (ok) {
+      v.onended = ok; v.onerror = ok;
+      v.ontimeupdate = function () {
+        if (cancel) { v.pause(); ok(); }
+        else if (it.dur) progress(v.currentTime / it.dur);
+      };
+    });
+    v.currentTime = 0;
+    rec.start(1000);
+    try {
+      await v.play();
+      if (scaled) frame();
+    } catch (e) {
+      running = false;
+      if (rec.state !== "inactive") rec.stop();
+      throw new Error("منع المتصفح تشغيل الفيديو. اضغط حوّل مرة ثانية.");
+    }
+    await ended;
+    running = false;
+    if (rec.state !== "inactive") rec.stop();
+    await stopped;
+    tracks.forEach(function (t) { t.stop(); });
+    if (cap) cap.getTracks().forEach(function (t) { t.stop(); });
+    if (cs) cs.getTracks().forEach(function (t) { t.stop(); });
+    if (ac) { try { ac.close(); } catch (e) {} }
+    v.removeAttribute("src"); v.load();
+    if (cancel) throw new Error("أُوقف التحويل.");
+    if (!chunks.length) throw new Error("لم ينتج التحويل أي بيانات.");
+    var blob = new Blob(chunks, { type: mime.split(";")[0] });
+    return [{ name: it.base + (o.compress ? "-compressed" : "") + "." + o.target, blob: blob, size: blob.size }];
+  }
+
+  async function run() {
+    var list = vis();
+    if (busy || !list.length) return;
+    busy = true; cancel = false; merged = null;
+    var o = opts();
+    list.forEach(function (it) { it.outputs = []; it.status = "idle"; it.msg = ""; });
+    render();
+    var st = $("#status");
+    try {
+      var imgs = list.filter(function (x) { return x.kind === "image"; });
+      if (mode === "image" && o.target === "pdf" && o.merge && imgs.length > 1) {
+        st.textContent = "جارٍ دمج الصور في ملف PDF…";
+        var blob = await makePdf(imgs, o);
+        merged = { name: "converted-images.pdf", blob: blob, size: blob.size, pages: imgs.length };
+        imgs.forEach(function (it) { it.status = "merged"; });
+        list.forEach(function (it) { if (it.kind === "pdf") { it.status = "skip"; it.msg = "هذا الملف PDF أصلاً."; } });
+      } else {
+        for (var i = 0; i < list.length; i++) {
+          if (cancel) break;
+          var it = list[i];
+          st.textContent = "جارٍ تحويل " + (i + 1) + " من " + list.length + "…";
+          if (it.kind === "pdf" && o.target === "pdf") { it.status = "skip"; it.msg = "هذا الملف PDF أصلاً."; render(); continue; }
+          if (mode === "video" && it.kind === "video" && it.ext.toLowerCase() === o.target) { it.status = "skip"; it.msg = "هذا الفيديو بصيغة " + o.target.toUpperCase() + " أصلاً."; render(); continue; }
+          it.status = "work"; it.msg = "جارٍ التحويل…"; render();
+          try {
+            if (it.kind === "video") {
+              it.outputs = await videoConvert(it, o, function (p) {
+                st.textContent = "جارٍ تحويل الفيديو " + (i + 1) + " من " + list.length + "… " + Math.min(100, Math.round(p * 100)) + "%";
+              });
+            } else if (it.kind === "pdf") {
+              it.outputs = await pdfToRaster(it, o, function (p, n) { it.msg = "الصفحة " + p + " من " + n + "…"; render(); });
+            } else if (o.target === "pdf") {
+              var b = await makePdf([it], o);
+              it.outputs = [{ name: it.base + ".pdf", blob: b, size: b.size }];
+            } else {
+              it.outputs = await imgToRaster(it, o);
+            }
+            it.status = "done"; it.msg = "";
+          } catch (e) {
+            it.status = "err"; it.msg = (e && e.message) || "فشل التحويل.";
+            if (it.kind === "pdf" && !cancel) it.msg = "تعذّرت قراءة ملف PDF. " + (e && e.message ? e.message : "");
+          }
+          render();
+        }
+      }
+      st.textContent = cancel ? "تم إيقاف التحويل." : "اكتمل التحويل.";
+    } catch (e) {
+      st.textContent = "";
+      toast((e && e.message) || "حدث خطأ أثناء التحويل.");
+    }
+    busy = false; cancel = false; render();
+  }
+
+  /* ---------- saving ---------- */
+  var DIRECT = { gif: 1, png: 1, jpg: 1, jpeg: 1, webp: 1, mp4: 1, webm: 1, pdf: 1, zip: 1 };
+  function needsZip(name) { return !DIRECT[(name.split(".").pop() || "").toLowerCase()]; }
+  async function save(name, data) {
+    if (dlState === "pending") { try { await dlP; } catch (e) {} }
+    if (!dl && standalone) { webSave(name, data); return; }
+    if (!dl) { toast("الحفظ المباشر غير متاح في هذا العرض."); return; }
+    if (needsZip(name)) {
+      try { data = await zipOf([{ name: name, blob: data }]); }
+      catch (e) { toast((e && e.message) || "تعذّر إنشاء ملف ZIP."); return; }
+      name = name.replace(/\.[^.]+$/, "") + ".zip";
+    }
+    try { await dl.save({ filename: name, data: data }); }
+    catch (e) {
+      var c = e && e.code;
+      if (c === "declined") return;
+      if (c === "rate_limited") toast("انتظر لحظة ثم حاول الحفظ مرة ثانية.");
+      else if (c === "too_large") toast("الملف كبير جداً للحفظ بهذه الطريقة.");
+      else if (c === "host_unavailable") toast("هذا التطبيق لا يحفظ الملفات. افتح الصفحة في متصفح أو على الكمبيوتر.");
+      else toast("تعذّر حفظ الملف.");
+    }
+  }
+  async function zipOf(files) {
+    await lib("jszip");
+    var z = new window.JSZip(), seen = {};
+    files.forEach(function (f) {
+      var n = f.name;
+      if (seen[n]) { var i = n.lastIndexOf("."); n = n.slice(0, i) + "-" + (++seen[f.name]) + n.slice(i); } else seen[n] = 1;
+      z.file(n, f.blob);
+    });
+    return z.generateAsync({ type: "blob", compression: "STORE" });
+  }
+  async function saveZip(name, files) {
+    try { await save(name, await zipOf(files)); }
+    catch (e) { toast((e && e.message) || "تعذّر إنشاء ملف ZIP."); }
+  }
+
+  /* ---------- preview ---------- */
+  var PV = { png: 1, jpg: 1, jpeg: 1, webp: 1, gif: 1, mp4: 1, webm: 1, mp3: 1, wav: 1 };
+  var pvUrl = null;
+  function canPreview(name) { return !!PV[(name.split(".").pop() || "").toLowerCase()]; }
+  function preview(x) {
+    var ext = (x.name.split(".").pop() || "").toLowerCase();
+    var dlg = document.getElementById("pv");
+    if (!dlg) {
+      dlg = h("dialog", { id: "pv", class: "pv" });
+      dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
+      dlg.addEventListener("close", function () {
+        dlg.replaceChildren();
+        if (pvUrl) { URL.revokeObjectURL(pvUrl); pvUrl = null; }
+      });
+      document.body.appendChild(dlg);
+    }
+    if (pvUrl) URL.revokeObjectURL(pvUrl);
+    pvUrl = URL.createObjectURL(x.blob);
+    var media;
+    if (ext === "mp4" || ext === "webm") media = h("video", { src: pvUrl, controls: true, autoplay: true, playsinline: true });
+    else if (ext === "mp3" || ext === "wav") media = h("audio", { src: pvUrl, controls: true });
+    else media = h("img", { src: pvUrl, alt: "" });
+    dlg.replaceChildren(
+      h("div", { class: "pvbar" },
+        h("span", { class: "mono", text: x.name + " · " + fmtSize(x.size) }),
+        h("button", { class: "btn small", type: "button", onclick: function () { dlg.close(); } }, "إغلاق")),
+      h("div", { class: "pvbody" }, media),
+      h("div", { class: "pvfoot" },
+        h("button", { class: "btn small primary", type: "button", disabled: dlState === "none", onclick: function () { save(x.name, x.blob); } }, "حفظ")));
+    dlg.showModal();
+  }
+
+  /* ---------- rendering ---------- */
+  function allOutputs() {
+    var a = [];
+    vis().forEach(function (it) { a = a.concat(it.outputs); });
+    if (merged && mode === "image") a.push(merged);
+    return a;
+  }
+  function resultView(it) {
+    var o = it.outputs;
+    var total = o.reduce(function (s, x) { return s + x.size; }, 0);
+    var delta = null;
+    if (it.kind !== "pdf" && it.size > 0) {
+      var p = Math.round((1 - total / it.size) * 100);
+      delta = p >= 0 ? h("span", { class: "ok", text: "أصغر بنسبة " + p + "%" }) : h("span", { class: "warn", text: "أكبر بنسبة " + (-p) + "%" });
+    }
+    var tg = o[0].name.split(".").pop().toUpperCase();
+    var head = h("div", { class: "line" },
+      h("span", { class: "tag", text: "← " + tg }),
+      h("span", { class: "mono", text: fmtSize(total) }),
+      o.length > 1 ? h("span", { text: o.length + " صفحات" }) : null,
+      delta);
+    var btn = o.length === 1
+      ? h("button", { class: "btn small primary", type: "button", disabled: dlState === "none", onclick: function () { save(o[0].name, o[0].blob); } }, "حفظ")
+      : h("button", { class: "btn small primary", type: "button", disabled: dlState === "none", onclick: function () { saveZip(it.base + ".zip", o); } }, "حفظ الكل (ZIP)");
+    var list = null;
+    if (o.length > 1) {
+      list = h("details", { class: "pages" }, h("summary", { text: "عرض الصفحات" }),
+        h("ul", {}, o.map(function (x) {
+          return h("li", {}, h("span", { class: "mono", text: x.name + " · " + fmtSize(x.size) }),
+            canPreview(x.name) ? h("button", { class: "btn small", type: "button", onclick: function () { preview(x); } }, "معاينة") : null,
+            h("button", { class: "btn small", type: "button", disabled: dlState === "none", onclick: function () { save(x.name, x.blob); } }, "حفظ"));
+        })));
+    }
+    var zn = o.length === 1 && needsZip(o[0].name) ? h("span", { class: "zipnote", text: " يُحفظ داخل ملف ZIP" }) : null;
+    var pvb = (o.length === 1 && canPreview(o[0].name))
+      ? h("button", { class: "btn small", type: "button", onclick: function () { preview(o[0]); } }, "معاينة") : null;
+    return h("div", { class: "res" }, head, list, h("div", { class: "acts" }, pvb, btn, zn));
+  }
+  function render() {
+    var list = vis();
+    var go = $("#go");
+    go.disabled = busy || !list.length;
+    go.textContent = busy ? "جارٍ التحويل…" : "حوّل الآن";
+    $("#cancel").hidden = !busy;
+    $("#count").textContent = list.length ? "(" + list.length + ")" : "";
+    $("#clear").hidden = !list.length;
+
+    var hasImg = list.some(function (x) { return x.kind === "image"; });
+    var hasPdf = list.some(function (x) { return x.kind === "pdf"; });
+    var imgCount = list.filter(function (x) { return x.kind === "image"; }).length;
+    var pdfRadio = document.querySelector('input[name="target"][value="pdf"]');
+    var pdfOnly = mode === "image" && hasPdf && !hasImg;
+    if (pdfRadio) pdfRadio.disabled = pdfOnly;
+    if (pdfOnly && sel.image === "pdf") {
+      sel.image = "png";
+      var pr = document.querySelector('input[name="target"][value="png"]');
+      if (pr) pr.checked = true;
+    }
+    var t = sel[mode];
+    $("#f-q").hidden = !(mode === "image" && (t === "jpg" || t === "webp"));
+    $("#f-bg").hidden = !(mode === "image" && (BG_FORMATS[t] || t === "pdf"));
+    $("#f-merge").hidden = !(mode === "image" && t === "pdf" && imgCount > 1);
+    $("#f-level").hidden = mode !== "compress";
+    $("#qo").textContent = $("#q").value + "%";
+
+    var outs = allOutputs();
+    $("#zipall").hidden = outs.length < 2;
+    $("#zipall").disabled = dlState === "none";
+
+    var mb = $("#mergedbox");
+    var showMerged = !!merged && mode === "image";
+    mb.hidden = !showMerged;
+    mb.replaceChildren();
+    if (showMerged) {
+      mb.append(h("div", { class: "merged" },
+        h("div", { style: "display:flex;gap:10px;flex-wrap:wrap;align-items:center" },
+          h("b", { text: "ملف PDF واحد" }),
+          h("span", { text: merged.pages + " صفحات" }),
+          h("span", { class: "mono", text: fmtSize(merged.size) })),
+        h("button", { class: "btn primary small", type: "button", disabled: dlState === "none", onclick: function () { save(merged.name, merged.blob); } }, "حفظ PDF")));
+    }
+
+    var ul = $("#list");
+    ul.replaceChildren();
+    if (!list.length) {
+      ul.append(h("li", { class: "empty", text: mode !== "image" ? "لا توجد فيديوهات بعد. أضف فيديو من الأعلى." : "لا توجد صور أو ملفات PDF بعد. أضف ملفاً من الأعلى." }));
+      return;
+    }
+    list.forEach(function (it) {
+      var thumb;
+      if (it.kind === "image") thumb = h("div", { class: "thumb" }, h("img", { src: it.url, alt: "" }));
+      else if (it.kind === "video" && it.thumb) thumb = h("div", { class: "thumb" }, h("img", { src: it.thumb, alt: "" }));
+      else thumb = h("div", { class: "thumb" }, h("span", { text: it.kind === "video" ? "VIDEO" : "PDF" }));
+      var meta = h("div", { class: "meta" },
+        h("span", { class: "tag", text: it.ext }),
+        it.kind !== "pdf" ? h("span", { class: "mono", text: it.w + "×" + it.h }) : (it.pages ? h("span", { text: it.pages + " صفحات" }) : null),
+        it.kind === "video" && isFinite(it.dur) ? h("span", { class: "mono", text: fmtDur(it.dur) }) : null,
+        h("span", { class: "mono", text: fmtSize(it.size) }),
+        it.example ? h("span", { class: "tag ex", text: "ملف تجريبي" }) : null);
+      var state = null;
+      if (it.status === "work") state = h("div", { class: "res work", text: it.msg });
+      else if (it.status === "err") state = h("div", { class: "res err", text: it.msg });
+      else if (it.status === "skip") state = h("div", { class: "res warn", text: it.msg });
+      else if (it.status === "merged") state = h("div", { class: "res ok", text: "ضُمّ في ملف PDF الواحد." });
+      else if (it.status === "done" && it.outputs.length) state = resultView(it);
+      var body = h("div", { style: "min-width:0" }, h("div", { class: "fname", text: it.name }), meta, state);
+      var rm = h("button", { class: "rm", type: "button", "aria-label": "إزالة الملف", title: "إزالة", disabled: busy, onclick: function () { removeItem(it.id); } }, "×");
+      ul.append(h("li", { class: "file" }, thumb, body, rm));
+    });
+  }
+
+  /* ---------- events ---------- */
+  $("#file").addEventListener("change", function (e) {
+    var f = Array.prototype.slice.call(e.target.files || []);
+    e.target.value = "";
+    if (f.length) addFiles(f);
+  });
+  var drop = $("#drop");
+  ["dragenter", "dragover"].forEach(function (n) {
+    drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (n) {
+    drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove("over"); });
+  });
+  drop.addEventListener("drop", function (e) {
+    var f = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
+    if (f.length) addFiles(f);
+  });
+  document.addEventListener("paste", function (e) {
+    var f = Array.prototype.slice.call((e.clipboardData && e.clipboardData.files) || []);
+    if (f.length) { e.preventDefault(); addFiles(f); }
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="mode"]'), function (r) {
+    r.addEventListener("change", function () { if (r.checked) setMode(r.value); });
+  });
+  $("#go").addEventListener("click", run);
+  $("#cancel").addEventListener("click", function () { cancel = true; $("#status").textContent = "جارٍ الإيقاف…"; });
+  $("#clear").addEventListener("click", function () {
+    items = items.filter(function (it) {
+      if (inMode(it)) { revoke(it); return false; }
+      return true;
+    });
+    merged = null; $("#status").textContent = ""; render();
+  });
+  $("#zipall").addEventListener("click", function () {
+    var o = allOutputs();
+    if (o.length) saveZip("converted-files.zip", o);
+  });
+  $("#q").addEventListener("input", render);
+  $("#merge").addEventListener("change", render);
+
+  /* ---------- sample file so the first view shows the flow ---------- */
+  async function makeSample() {
+    var c = document.createElement("canvas");
+    c.width = 1600; c.height = 1000;
+    var x = c.getContext("2d");
+    var g = x.createLinearGradient(0, 0, 0, 1000);
+    g.addColorStop(0, "#9fd3e6"); g.addColorStop(1, "#f4e3c1");
+    x.fillStyle = g; x.fillRect(0, 0, 1600, 1000);
+    x.fillStyle = "#fff3c4"; x.beginPath(); x.arc(1180, 270, 110, 0, Math.PI * 2); x.fill();
+    x.fillStyle = "#3f8a8c"; x.beginPath(); x.moveTo(0, 740);
+    x.bezierCurveTo(300, 540, 540, 640, 820, 720); x.bezierCurveTo(1100, 800, 1320, 560, 1600, 670);
+    x.lineTo(1600, 1000); x.lineTo(0, 1000); x.closePath(); x.fill();
+    x.fillStyle = "#1f5a5e"; x.beginPath(); x.moveTo(0, 860);
+    x.bezierCurveTo(360, 720, 700, 880, 1000, 840); x.bezierCurveTo(1250, 800, 1450, 770, 1600, 820);
+    x.lineTo(1600, 1000); x.lineTo(0, 1000); x.closePath(); x.fill();
+    var b = await toBlob(c, "image/png");
+    return new File([b], "sample.png", { type: "image/png" });
+  }
+  setMode("image");
+  makeSample().then(function (f) { return addFiles([f], { example: true }); }).catch(function () {});
+})();
+</script>
+
+</body></html>
