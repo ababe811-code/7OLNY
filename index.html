@@ -69,6 +69,10 @@ h1 { display: flex; align-items: center; gap: 12px; color: var(--fg); }
 body.qon #qual { display: grid; }
 body.qon header ~ section:not(#qual), body.qon header ~ #mergedbox { display: none !important; }
 </style>
+<style>
+#qual input[type=file] { position: static; width: auto; height: auto; opacity: 1; pointer-events: auto; display: block; max-width: 100%; margin-bottom: 4px; }
+#qual input[type=file]::file-selector-button { font: inherit; font-weight: 600; color: #fff; background: var(--grad); border: 0; border-radius: 999px; padding: 8px 16px; margin-inline-end: 12px; cursor: pointer; box-shadow: 0 8px 18px rgba(236, 72, 153, .3); }
+</style>
 </head><body>
 <div id="splash" onclick="this.remove()" aria-hidden="true">
   <span class="ring"></span>
@@ -1462,12 +1466,22 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     $("qMsg").textContent = "خلص التحسين. اضغط الفرق للمقارنة، أو حمّل الفيديو.";
   }
 
-  $("qFile").addEventListener("change", function (e) {
-    file = e.target.files[0] || null;
-    if (!file) return;
-    src.src = URL.createObjectURL(file); src.load();
+  function setFile(f) {
+    if (!f) return;
+    if (f.type && f.type.indexOf("video") !== 0) { $("qMsg").textContent = "هذا الملف مو فيديو. اختر ملف فيديو."; return; }
+    file = f;
+    src.src = URL.createObjectURL(f); src.load();
     $("qGo").disabled = false; $("qAct").hidden = true; $("qCmpBox").hidden = true;
-    $("qMsg").textContent = "جاهز. اختر الدقة وعدد الإطارات، واضغط حسّن.";
+    $("qMsg").textContent = "تم استلام: " + f.name + ". اختر الدقة وعدد الإطارات، واضغط حسّن.";
+  }
+  $("qFile").addEventListener("change", function (e) { setFile(e.target.files[0]); });
+  var qs = $("qual");
+  qs.addEventListener("dragover", function (e) { e.preventDefault(); });
+  qs.addEventListener("drop", function (e) { e.preventDefault(); setFile(e.dataTransfer && e.dataTransfer.files[0]); });
+  src.addEventListener("error", function () {
+    if (!file) return;
+    $("qGo").disabled = true;
+    $("qMsg").textContent = "المتصفح ما يقدر يقرأ هذا الفيديو. جرّب ملف بترميز H.264، وهو الأكثر شيوعاً.";
   });
 
   $("qGo").addEventListener("click", function () {
