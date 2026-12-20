@@ -4,7 +4,33 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="حوّلني">
+<style>
+#splash { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: var(--bg); color: var(--fg); cursor: pointer; animation: splashOut .5s ease 2.4s forwards; }
+#splash svg { width: 160px; height: 160px; color: var(--accent); }
+#splash .top { animation: fromLeft .9s cubic-bezier(.2,.8,.2,1) .15s both; }
+#splash .bot { animation: fromRight .9s cubic-bezier(.2,.8,.2,1) .3s both; }
+#splash .name { font: 600 1.7rem var(--font-display); animation: rise .6s ease .9s both; }
+#splash .ring { position: absolute; inset: 0; margin: auto; width: 220px; height: 220px; border-radius: 50%; border: 3px solid var(--accent); opacity: 0; animation: ring 1.6s ease-out .2s both; }
+@keyframes fromLeft { from { transform: translateX(-80px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fromRight { from { transform: translateX(80px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes rise { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes ring { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes splashOut { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  #splash { animation: splashOut .2s ease .4s forwards; }
+  #splash *, #splash .ring { animation: none !important; opacity: 1; }
+  #splash .ring { display: none; }
+}
+</style>
 </head><body>
+<div id="splash" onclick="this.remove()" aria-hidden="true">
+  <span class="ring"></span>
+  <svg viewBox="0 0 100 100" fill="currentColor">
+    <g class="top"><rect x="27" y="36" width="33" height="8"/><polygon points="58,26 76,40 58,54"/></g>
+    <g class="bot"><rect x="40" y="56" width="33" height="8"/><polygon points="42,46 24,60 42,74"/></g>
+  </svg>
+  <div class="name">حوّلني</div>
+</div>
 <title>حوّلني</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@500;600&display=swap">
