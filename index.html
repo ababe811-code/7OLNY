@@ -73,6 +73,10 @@ body.qon header ~ section:not(#qual), body.qon header ~ #mergedbox { display: no
 #qual input[type=file] { position: static; width: auto; height: auto; opacity: 1; pointer-events: auto; display: block; max-width: 100%; margin-bottom: 4px; }
 #qual input[type=file]::file-selector-button { font: inherit; font-weight: 600; color: #fff; background: var(--grad); border: 0; border-radius: 999px; padding: 8px 16px; margin-inline-end: 12px; cursor: pointer; box-shadow: 0 8px 18px rgba(236, 72, 153, .3); }
 </style>
+<style>
+#qual .stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#qNewI { clip-path: inset(0 0 0 50%); pointer-events: none; }
+</style>
 </head><body>
 <div id="splash" onclick="this.remove()" aria-hidden="true">
   <span class="ring"></span>
@@ -347,7 +351,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
 <section id="qual" aria-labelledby="qualTitle">
   <h2 id="qualTitle">تحسين الجودة</h2>
   <div class="row">
-    <input type="file" id="qFile" accept="video/*">
+    <input type="file" id="qFile" accept="video/*,image/*">
     <label>الدقة <select id="qRes"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="1440">1440p</option><option value="2160">4K</option></select></label>
     <label>الإطارات <select id="qFps"><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select></label>
     <button class="btn primary" id="qGo" type="button" disabled>حسّن الفيديو</button>
@@ -362,6 +366,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     <div class="stage">
       <video id="qOld" controls muted playsinline loop></video>
       <video id="qNew" muted playsinline loop></video>
+      <img id="qOldI" alt="" hidden><img id="qNewI" alt="" hidden>
       <div id="qDiv"></div>
     </div>
     <input type="range" id="qCmpRange" min="0" max="100" value="50" aria-label="شريط الفرق">
@@ -1412,7 +1417,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
   }
   function initGL() {
     if (gl) return;
-    gl = canvas.getContext("webgl");
+    gl = canvas.getContext("webgl", { preserveDrawingBuffer: true });
     if (!gl) throw new Error("المتصفح ما يدعم WebGL");
     prog = gl.createProgram();
     gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
@@ -1466,13 +1471,43 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     $("qMsg").textContent = "خلص التحسين. اضغط الفرق للمقارنة، أو حمّل الفيديو.";
   }
 
+  var isImg = false, srcUrl = null;
   function setFile(f) {
     if (!f) return;
-    if (f.type && f.type.indexOf("video") !== 0) { $("qMsg").textContent = "هذا الملف مو فيديو. اختر ملف فيديو."; return; }
-    file = f;
-    src.src = URL.createObjectURL(f); src.load();
+    var isI = !!(f.type && f.type.indexOf("image") === 0), isV = !!(f.type && f.type.indexOf("video") === 0);
+    if (f.type && !isV && !isI) { $("qMsg").textContent = "هذا الملف مو فيديو ولا صورة."; return; }
+    file = f; isImg = isI;
+    if (isI) { srcUrl = URL.createObjectURL(f); } else { src.src = URL.createObjectURL(f); src.load(); }
     $("qGo").disabled = false; $("qAct").hidden = true; $("qCmpBox").hidden = true;
     $("qMsg").textContent = "تم استلام: " + f.name + ". اختر الدقة وعدد الإطارات، واضغط حسّن.";
+  }
+  function processImage() {
+    var H = +$("qRes").value, im = new Image(), url = srcUrl;
+    im.onerror = function () { fail(new Error("تعذّر فتح الصورة")); };
+    im.onload = function () {
+      try {
+        initGL();
+        vw = im.naturalWidth; vh = im.naturalHeight;
+        var W = Math.round(vw * H / vh / 2) * 2;
+        canvas.width = W; canvas.height = H; gl.viewport(0, 0, W, H);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texP); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texC); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im);
+        draw(1);
+        canvas.toBlob(function (blob) {
+          try {
+            if (!blob) throw new Error("ما قدر يحفظ الصورة");
+            busy = false; $("qGo").disabled = false;
+            if (outUrl) URL.revokeObjectURL(outUrl);
+            outUrl = URL.createObjectURL(blob);
+            $("qOldI").src = url; $("qNewI").src = outUrl;
+            $("qDl").href = outUrl; $("qDl").download = "enhanced.png";
+            $("qBar").style.width = "100%"; $("qAct").hidden = false;
+            $("qMsg").textContent = "خلصت الصورة. اضغط الفرق للمقارنة، أو حمّلها.";
+          } catch (e) { fail(e); }
+        }, "image/png");
+      } catch (e) { fail(e); }
+    };
+    im.src = url;
   }
   $("qFile").addEventListener("change", function (e) { setFile(e.target.files[0]); });
   var qs = $("qual");
@@ -1486,6 +1521,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
 
   $("qGo").addEventListener("click", function () {
     if (!file || busy) return;
+    if (isImg) { busy = true; $("qGo").disabled = true; $("qAct").hidden = true; $("qCmpBox").hidden = true; processImage(); return; }
     if (src.readyState < 1) { $("qMsg").textContent = "الفيديو لسا يتحمل. انتظر ثانية واضغط مرة ثانية."; return; }
     busy = true; $("qGo").disabled = true; $("qAct").hidden = true; $("qCmpBox").hidden = true;
     try {
@@ -1520,13 +1556,14 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     } catch (err) { fail(err); }
   });
 
-  $("qCmp").addEventListener("click", function () { $("qCmpBox").hidden = false; ov.currentTime = 0; nv.currentTime = 0; });
+  $("qCmp").addEventListener("click", function () { $("qCmpBox").hidden = false; ov.hidden = nv.hidden = isImg; $("qOldI").hidden = $("qNewI").hidden = !isImg; ov.currentTime = 0; nv.currentTime = 0; });
   ov.addEventListener("play", function () { nv.currentTime = ov.currentTime; nv.play().catch(function () {}); });
   ov.addEventListener("pause", function () { nv.pause(); });
   ov.addEventListener("seeking", function () { nv.currentTime = ov.currentTime; });
   ov.addEventListener("timeupdate", function () { if (Math.abs(nv.currentTime - ov.currentTime) > 0.15) nv.currentTime = ov.currentTime; });
   $("qCmpRange").addEventListener("input", function () {
     nv.style.clipPath = "inset(0 0 0 " + this.value + "%)";
+    $("qNewI").style.clipPath = nv.style.clipPath;
     $("qDiv").style.left = this.value + "%";
   });
 })();
