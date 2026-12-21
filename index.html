@@ -354,11 +354,11 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     <input type="file" id="qFile" accept="video/*,image/*">
     <label>الدقة <select id="qRes"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="1440">1440p</option><option value="2160">4K</option></select></label>
     <label>الإطارات <select id="qFps"><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select></label>
-    <button class="btn primary" id="qGo" type="button" disabled>حسّن الفيديو</button>
+    <button class="btn primary" id="qGo" type="button" disabled>تحسين الملف</button>
     <button class="btn primary" id="qAI" type="button" disabled>✨ AI تحسين تلقائي</button>
   </div>
   <div class="track"><div class="fill" id="qBar"></div></div>
-  <div class="msg" id="qMsg">اختر فيديو، وبعدها اختر الدقة وعدد الإطارات، واضغط حسّن.</div>
+  <div class="msg" id="qMsg">اختر صورة أو فيديو، ثم اضغط التحسين أو AI.</div>
   <div class="row" id="qAct" hidden>
     <a class="btn primary" id="qDl" download>تحميل الفيديو المحسّن</a>
     <button class="btn" id="qCmp" type="button">الفرق</button>
@@ -1479,9 +1479,12 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     var isI = !!(f.type && f.type.indexOf("image") === 0), isV = !!(f.type && f.type.indexOf("video") === 0);
     if (f.type && !isV && !isI) { $("qMsg").textContent = "هذا الملف مو فيديو ولا صورة."; return; }
     file = f; isImg = isI;
+    $("qGo").textContent = isI ? "تحسين الصورة" : "تحسين الفيديو";
+    $("qAI").textContent = isI ? "✨ AI تحسين الصورة" : "✨ AI تحسين الفيديو";
+    $("qFps").closest("label").hidden = isI;
     if (isI) { srcUrl = URL.createObjectURL(f); } else { src.src = URL.createObjectURL(f); src.load(); }
     $("qGo").disabled = false; $("qAI").disabled = false; $("qAct").hidden = true; $("qCmpBox").hidden = true;
-    $("qMsg").textContent = "تم استلام: " + f.name + ". اختر الدقة وعدد الإطارات، واضغط حسّن.";
+    $("qMsg").textContent = "تم إضافة " + (isI ? "الصورة" : "الفيديو") + ": " + f.name + ". اضغط التحسين أو AI.";
   }
   function processImage() {
     var H = +$("qRes").value, im = new Image(), url = srcUrl;
@@ -1551,11 +1554,91 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
     gl.uniform2f(aiU.px, 1 / vw, 1 / vh); gl.uniform1f(aiU.t, t); gl.uniform2f(aiU.lv, lev[0], lev[1]);
   }
+  /* Neural upscaler: Real-ESRGAN x4 (ONNX) running in the browser with ONNX Runtime */
+  var SR = null, srLoading = null;
+  function loadScript(src) {
+    return new Promise(function (ok, no) {
+      var s = document.createElement("script"); s.src = src; s.onload = ok;
+      s.onerror = function () { no(new Error("تعذّر تحميل محرك الذكاء الاصطناعي")); };
+      document.head.appendChild(s);
+    });
+  }
+  function loadSR() {
+    if (SR) return Promise.resolve(SR);
+    if (!srLoading) {
+      srLoading = (window.ort ? Promise.resolve() : loadScript("https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort.min.js"))
+        .then(function () {
+          ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/";
+          ort.env.wasm.numThreads = 1;
+          return ort.InferenceSession.create("sr-x4.onnx", { executionProviders: ["webgpu", "wasm"] });
+        })
+        .then(function (s) { SR = s; return s; });
+    }
+    return srLoading;
+  }
+  function clamp8(v) { v = Math.round(v * 255); return v < 0 ? 0 : v > 255 ? 255 : v; }
+  async function srImage(im, onp) {
+    var sess = await loadSR();
+    var k = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight));
+    var W = Math.max(1, Math.round(im.naturalWidth * k)), H = Math.max(1, Math.round(im.naturalHeight * k));
+    var c = document.createElement("canvas"); c.width = W; c.height = H;
+    c.getContext("2d").drawImage(im, 0, 0, W, H);
+    var px = c.getContext("2d").getImageData(0, 0, W, H).data;
+    var T = 128, P = 8, N = T + 2 * P, O = 4 * N;
+    var out = document.createElement("canvas"); out.width = W * 4; out.height = H * 4;
+    var ox = out.getContext("2d"), pic = ox.createImageData(W * 4, H * 4), od = pic.data;
+    var total = Math.ceil(W / T) * Math.ceil(H / T), done = 0;
+    for (var ty = 0; ty < H; ty += T) for (var tx = 0; tx < W; tx += T) {
+      var inp = new Float32Array(3 * N * N), y, x, q, p, sy, sx;
+      for (y = 0; y < N; y++) {
+        sy = Math.min(H - 1, Math.max(0, ty - P + y));
+        for (x = 0; x < N; x++) {
+          sx = Math.min(W - 1, Math.max(0, tx - P + x)); q = (sy * W + sx) * 4; p = y * N + x;
+          inp[p] = px[q] / 255; inp[N * N + p] = px[q + 1] / 255; inp[2 * N * N + p] = px[q + 2] / 255;
+        }
+      }
+      var res = await sess.run({ input: new ort.Tensor("float32", inp, [1, 3, N, N]) });
+      var o = res.output.data, vh = Math.min(T, H - ty), vw = Math.min(T, W - tx);
+      for (y = 0; y < 4 * vh; y++) for (x = 0; x < 4 * vw; x++) {
+        var si = (4 * P + y) * O + (4 * P + x), di = ((ty * 4 + y) * W * 4 + (tx * 4 + x)) * 4;
+        od[di] = clamp8(o[si]); od[di + 1] = clamp8(o[O * O + si]); od[di + 2] = clamp8(o[2 * O * O + si]); od[di + 3] = 255;
+      }
+      done++; if (onp) onp(done / total);
+      await new Promise(function (r) { setTimeout(r, 0); });
+    }
+    ox.putImageData(pic, 0, 0);
+    return out;
+  }
+  function finishImg(blob, url) {
+    busy = false; $("qGo").disabled = false;
+    if (outUrl) URL.revokeObjectURL(outUrl);
+    outUrl = URL.createObjectURL(blob);
+    $("qOldI").src = url; $("qNewI").src = outUrl;
+    $("qDl").href = outUrl; $("qDl").download = "enhanced.png";
+    $("qBar").style.width = "100%"; $("qAct").hidden = false;
+    $("qMsg").textContent = "خلصت الصورة. اضغط الفرق للمقارنة، أو حمّلها.";
+  }
+  function processImageAI() {
+    var url = srcUrl, im = new Image();
+    $("qMsg").textContent = "جارٍ تجهيز الذكاء الاصطناعي (أول مرة فقط)…";
+    im.onerror = function () { fail(new Error("تعذّر فتح الصورة")); };
+    im.onload = function () {
+      srImage(im, function (p) {
+        $("qBar").style.width = Math.round(p * 100) + "%";
+        $("qMsg").textContent = "الذكاء الاصطناعي يكبّر الصورة: " + Math.round(p * 100) + "%";
+      }).then(function (big) {
+        big.toBlob(function (blob) { if (blob) finishImg(blob, url); else fail(new Error("ما قدر يحفظ الصورة")); }, "image/png");
+      }).catch(function () {
+        processImage();   // the neural model could not run here: use the local enhancement instead
+      });
+    };
+    im.src = url;
+  }
   $("qAI").addEventListener("click", function () { if (!file || busy) return; aiPending = true; $("qGo").click(); });
   $("qFile").addEventListener("change", function (e) { setFile(e.target.files[0]); });
   var qs = $("qual");
-  qs.addEventListener("dragover", function (e) { e.preventDefault(); });
-  qs.addEventListener("drop", function (e) { e.preventDefault(); setFile(e.dataTransfer && e.dataTransfer.files[0]); });
+  qs.addEventListener("dragover", function (e) { e.preventDefault(); e.stopPropagation(); });
+  qs.addEventListener("drop", function (e) { e.preventDefault(); e.stopPropagation(); setFile(e.dataTransfer && e.dataTransfer.files[0]); });
   src.addEventListener("error", function () {
     if (!file) return;
     $("qGo").disabled = true;
@@ -1565,7 +1648,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
   $("qGo").addEventListener("click", function () {
     if (!file || busy) return;
     aiFlag = aiPending; aiPending = false;
-    if (isImg) { busy = true; $("qGo").disabled = true; $("qAct").hidden = true; $("qCmpBox").hidden = true; processImage(); return; }
+    if (isImg) { busy = true; $("qGo").disabled = true; $("qAct").hidden = true; $("qCmpBox").hidden = true; (aiFlag ? processImageAI() : processImage()); return; }
     if (src.readyState < 1) { $("qMsg").textContent = "الفيديو لسا يتحمل. انتظر ثانية واضغط مرة ثانية."; return; }
     busy = true; $("qGo").disabled = true; $("qAct").hidden = true; $("qCmpBox").hidden = true;
     try {
