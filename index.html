@@ -355,6 +355,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     <label>الدقة <select id="qRes"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="1440">1440p</option><option value="2160">4K</option></select></label>
     <label>الإطارات <select id="qFps"><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select></label>
     <button class="btn primary" id="qGo" type="button" disabled>حسّن الفيديو</button>
+    <button class="btn primary" id="qAI" type="button" disabled>✨ AI تحسين تلقائي</button>
   </div>
   <div class="track"><div class="fill" id="qBar"></div></div>
   <div class="msg" id="qMsg">اختر فيديو، وبعدها اختر الدقة وعدد الإطارات، واضغط حسّن.</div>
@@ -1444,13 +1445,13 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
   function draw(t) {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texP);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texC);
-    gl.uniform2f(uPx, 1 / vw, 1 / vh); gl.uniform1f(uT, t);
+    if (aiFlag) { useAI(t); } else { gl.useProgram(prog); gl.uniform2f(uPx, 1 / vw, 1 / vh); gl.uniform1f(uT, t); }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   function loop() {
     if (!running) return;
     if (!hasRVFC && src.currentTime !== lastT) { lastT = src.currentTime; pushFrame(); }
-    var blend = fps > 1000 / srcInt * 1.2;
+    var blend = !aiFlag && fps > 1000 / srcInt * 1.2;
     draw(blend ? Math.min(1, (performance.now() - arrive) / srcInt) : 1);
     $("qBar").style.width = ((src.currentTime / src.duration) * 100 || 0) + "%";
     requestAnimationFrame(loop);
@@ -1472,13 +1473,14 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
   }
 
   var isImg = false, srcUrl = null;
+  var aiFlag = false, aiPending = false, lev = [0, 1];
   function setFile(f) {
     if (!f) return;
     var isI = !!(f.type && f.type.indexOf("image") === 0), isV = !!(f.type && f.type.indexOf("video") === 0);
     if (f.type && !isV && !isI) { $("qMsg").textContent = "هذا الملف مو فيديو ولا صورة."; return; }
     file = f; isImg = isI;
     if (isI) { srcUrl = URL.createObjectURL(f); } else { src.src = URL.createObjectURL(f); src.load(); }
-    $("qGo").disabled = false; $("qAct").hidden = true; $("qCmpBox").hidden = true;
+    $("qGo").disabled = false; $("qAI").disabled = false; $("qAct").hidden = true; $("qCmpBox").hidden = true;
     $("qMsg").textContent = "تم استلام: " + f.name + ". اختر الدقة وعدد الإطارات، واضغط حسّن.";
   }
   function processImage() {
@@ -1488,6 +1490,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
       try {
         initGL();
         vw = im.naturalWidth; vh = im.naturalHeight;
+        H = aiFlag ? Math.min(2160, Math.max(1080, vh * 2)) : H; lev = aiFlag ? analyze(im, vw, vh) : [0, 1];
         var W = Math.round(vw * H / vh / 2) * 2;
         canvas.width = W; canvas.height = H; gl.viewport(0, 0, W, H);
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texP); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im);
@@ -1509,6 +1512,46 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     };
     im.src = url;
   }
+  function analyze(el, w, h) {
+    try {
+      var c = document.createElement("canvas"); c.width = 160; c.height = Math.max(1, Math.round(160 * h / w));
+      var x = c.getContext("2d"); x.drawImage(el, 0, 0, c.width, c.height);
+      var d = x.getImageData(0, 0, c.width, c.height).data, L = [];
+      for (var i = 0; i < d.length; i += 4) L.push(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+      L.sort(function (a, b) { return a - b; });
+      return [Math.min(L[Math.floor(L.length * 0.01)] / 255, 0.15), Math.max(L[Math.floor(L.length * 0.99)] / 255, 0.85)];
+    } catch (e) { return [0, 1]; }
+  }
+  var FSAI = "precision mediump float;uniform sampler2D A;uniform sampler2D B;uniform vec2 px;uniform float t;uniform vec2 lv;varying vec2 v;" +
+    "vec3 at(sampler2D s,vec2 o){return texture2D(s,v+o).rgb;}" +
+    "void nb(vec3 n,vec3 c,inout vec3 ac,inout float ws,inout vec3 fs){vec3 d=n-c;float w=exp(-dot(d,d)*40.);ac+=n*w;ws+=w;fs+=n;}" +
+    "vec3 enh(sampler2D s){vec3 c=at(s,vec2(0.));vec3 ac=c,fs=vec3(0.);float ws=1.;" +
+    "nb(at(s,vec2(-px.x,-px.y)),c,ac,ws,fs);nb(at(s,vec2(0.,-px.y)),c,ac,ws,fs);nb(at(s,vec2(px.x,-px.y)),c,ac,ws,fs);nb(at(s,vec2(-px.x,0.)),c,ac,ws,fs);nb(at(s,vec2(px.x,0.)),c,ac,ws,fs);nb(at(s,vec2(-px.x,px.y)),c,ac,ws,fs);nb(at(s,vec2(0.,px.y)),c,ac,ws,fs);nb(at(s,vec2(px.x,px.y)),c,ac,ws,fs);" +
+    "vec3 den=ac/ws;vec3 fine=fs/8.;" +
+    "vec3 coarse=(at(s,vec2(-3.*px.x,0.))+at(s,vec2(3.*px.x,0.))+at(s,vec2(0.,-3.*px.y))+at(s,vec2(0.,3.*px.y)))/4.;" +
+    "vec3 d1=den-fine;float g=smoothstep(0.004,0.06,length(d1));" +
+    "vec3 o=den+0.9*d1*g+0.35*(den-coarse);o=mix(o,(o-lv.x)/(lv.y-lv.x),0.5);" +
+    "float l=dot(o,vec3(0.299,0.587,0.114));" +
+    "return clamp(mix(vec3(l),o,1.15),0.0,1.0);}" +
+    "void main(){vec3 a=t<1.0?enh(A):vec3(0.);gl_FragColor=vec4(mix(a,enh(B),t),1.);}";
+  var progAI = null, aiU = {};
+  function useAI(t) {
+    if (!progAI) {
+      progAI = gl.createProgram();
+      gl.attachShader(progAI, sh(gl.VERTEX_SHADER, VS));
+      gl.attachShader(progAI, sh(gl.FRAGMENT_SHADER, FSAI));
+      gl.linkProgram(progAI);
+      gl.useProgram(progAI);
+      gl.uniform1i(gl.getUniformLocation(progAI, "A"), 0);
+      gl.uniform1i(gl.getUniformLocation(progAI, "B"), 1);
+      aiU = { px: gl.getUniformLocation(progAI, "px"), t: gl.getUniformLocation(progAI, "t"), lv: gl.getUniformLocation(progAI, "lv") };
+    }
+    gl.useProgram(progAI);
+    var ap = gl.getAttribLocation(progAI, "p");
+    gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform2f(aiU.px, 1 / vw, 1 / vh); gl.uniform1f(aiU.t, t); gl.uniform2f(aiU.lv, lev[0], lev[1]);
+  }
+  $("qAI").addEventListener("click", function () { if (!file || busy) return; aiPending = true; $("qGo").click(); });
   $("qFile").addEventListener("change", function (e) { setFile(e.target.files[0]); });
   var qs = $("qual");
   qs.addEventListener("dragover", function (e) { e.preventDefault(); });
@@ -1521,13 +1564,16 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
 
   $("qGo").addEventListener("click", function () {
     if (!file || busy) return;
+    aiFlag = aiPending; aiPending = false;
     if (isImg) { busy = true; $("qGo").disabled = true; $("qAct").hidden = true; $("qCmpBox").hidden = true; processImage(); return; }
     if (src.readyState < 1) { $("qMsg").textContent = "الفيديو لسا يتحمل. انتظر ثانية واضغط مرة ثانية."; return; }
     busy = true; $("qGo").disabled = true; $("qAct").hidden = true; $("qCmpBox").hidden = true;
     try {
       initGL();
-      fps = +$("qFps").value; vw = src.videoWidth; vh = src.videoHeight;
-      var H = +$("qRes").value, W = Math.round(vw * H / vh / 2) * 2;
+      fps = aiFlag ? 30 : +$("qFps").value; vw = src.videoWidth; vh = src.videoHeight;
+      var H = aiFlag ? Math.min(1440, Math.max(1080, vh * 2)) : +$("qRes").value, W = Math.round(vw * H / vh / 2) * 2;
+      lev = aiFlag && src.readyState >= 2 ? analyze(src, vw, vh) : [0, 1];
+      if (aiFlag) useAI(1);
       canvas.width = W; canvas.height = H; gl.viewport(0, 0, W, H);
       try {
         if (!actx) {
