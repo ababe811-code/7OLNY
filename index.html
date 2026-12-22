@@ -1503,7 +1503,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     $("qGo").textContent = isI ? "تحسين الصورة" : "تحسين الفيديو";
     $("qAI").textContent = isI ? "✨ AI تحسين الصورة" : "✨ AI تحسين الفيديو";
     $("qFps").closest("label").hidden = isI;
-    if (isI) { srcUrl = URL.createObjectURL(f); } else { src.src = URL.createObjectURL(f); src.load(); }
+    if (isI) { srcUrl = URL.createObjectURL(f); normalizeImage(f); } else { src.src = URL.createObjectURL(f); src.load(); }
     addToArchive(f);
     $("qGo").disabled = false; $("qAI").disabled = false; $("qAct").hidden = true; $("qCmpBox").hidden = true;
     $("qMsg").textContent = "تم إضافة " + (isI ? "الصورة" : "الفيديو") + ": " + f.name + ". اضغط التحسين أو AI.";
@@ -1761,7 +1761,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     archive.forEach(function (it) {
       var card = document.createElement("div"); card.className = "arch-item" + (it === curItem ? " on" : "");
       var th = document.createElement(it.kind === "image" ? "img" : "video");
-      th.className = "ath"; th.src = it.url;
+      th.className = "ath"; th.src = it.res ? blobUrl(it) : it.url;
       if (it.kind !== "image") { th.muted = true; th.preload = "metadata"; }
       var info = document.createElement("div"), nm = document.createElement("div"), mt = document.createElement("div"), bt = document.createElement("div");
       info.className = "arch-info"; nm.className = "nm"; mt.className = "mt"; bt.className = "arch-btns";
@@ -1809,6 +1809,21 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     renderArchive();
   }
   renderArchive();
+  function normalizeImage(f) {
+    if (!window.createImageBitmap) return;
+    createImageBitmap(f, { imageOrientation: "from-image" }).then(function (bmp) {
+      var c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+      c.getContext("2d").drawImage(bmp, 0, 0);
+      c.toBlob(function (b) {
+        if (!b) return;
+        var it = archive.find(function (x) { return x.file === f; });
+        if (!it) return;
+        var u = URL.createObjectURL(b);
+        if (curItem === it) srcUrl = u;
+        it.url = u; renderArchive();
+      }, "image/jpeg", 0.95);
+    }).catch(function () {});
+  }
   $("qAI").addEventListener("click", function () { if (!file || busy) return; aiPending = true; $("qGo").click(); });
   $("qFile").addEventListener("change", function (e) { setFile(e.target.files[0]); });
   var qs = $("qual");
