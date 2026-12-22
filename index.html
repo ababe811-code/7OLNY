@@ -82,6 +82,17 @@ body.qon header ~ section:not(#qual), body.qon header ~ #mergedbox { display: no
 #qDiffs div { background: var(--surface-2); border-radius: 14px; padding: 10px 14px; color: var(--fg); font-size: .95rem; }
 #qDiffs b { color: var(--accent); }
 </style>
+<style>
+#qArch { display: grid; gap: 10px; }
+.arch-title { font: 600 1.05rem var(--font-display); color: var(--fg); }
+.arch-item { display: grid; grid-template-columns: 110px 1fr; gap: 12px; align-items: center; background: var(--surface-2); border-radius: 16px; padding: 10px; }
+.arch-item.on { outline: 2px solid var(--accent); }
+.ath { width: 110px; height: 66px; object-fit: cover; border-radius: 10px; background: #000; }
+.arch-info { display: grid; gap: 6px; min-width: 0; }
+.arch-info .nm { font-weight: 600; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arch-info .mt { color: var(--muted); font-size: .85rem; }
+.arch-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+</style>
 </head><body>
 <div id="splash" onclick="this.remove()" aria-hidden="true">
   <span class="ring"></span>
@@ -380,6 +391,9 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     <div id="qDiffs" class="diffs"></div>
   </div>
   <canvas id="qCanvas"></canvas>
+  <div class="arch-title">الأرشيف</div>
+  <div class="msg">الأرشيف يبقى طول ما التطبيق مفتوح، ويتمسح إذا سكّرته وفتحته من جديد.</div>
+  <div id="qArch" class="arch"></div>
 </section>
 <div class="toastwrap"><div class="toast" id="toast" role="status" aria-live="polite" hidden></div></div>
 
@@ -1468,6 +1482,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     $("qMsg").textContent = "تعذّر التحسين: " + ((e && e.message) || e);
   }
   function done() {
+    archiveResult(new Blob(chunks, { type: mime.split(";")[0] || "video/webm" }));
     busy = false; $("qGo").disabled = false;
     var ext = mime.indexOf("mp4") >= 0 ? "mp4" : "webm";
     if (outUrl) URL.revokeObjectURL(outUrl);
@@ -1489,6 +1504,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     $("qAI").textContent = isI ? "✨ AI تحسين الصورة" : "✨ AI تحسين الفيديو";
     $("qFps").closest("label").hidden = isI;
     if (isI) { srcUrl = URL.createObjectURL(f); } else { src.src = URL.createObjectURL(f); src.load(); }
+    addToArchive(f);
     $("qGo").disabled = false; $("qAI").disabled = false; $("qAct").hidden = true; $("qCmpBox").hidden = true;
     $("qMsg").textContent = "تم إضافة " + (isI ? "الصورة" : "الفيديو") + ": " + f.name + ". اضغط التحسين أو AI.";
   }
@@ -1507,7 +1523,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
         draw(1);
         canvas.toBlob(function (blob) {
           try {
-            if (!blob) throw new Error("ما قدر يحفظ الصورة");
+            if (!blob) throw new Error("ما قدر يحفظ الصورة"); archiveResult(blob);
             busy = false; $("qGo").disabled = false;
             if (outUrl) URL.revokeObjectURL(outUrl);
             outUrl = URL.createObjectURL(blob);
@@ -1616,6 +1632,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     return out;
   }
   function finishImg(blob, url) {
+    archiveResult(blob);
     busy = false; $("qGo").disabled = false;
     if (outUrl) URL.revokeObjectURL(outUrl);
     outUrl = URL.createObjectURL(blob);
@@ -1709,7 +1726,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
       var nw = isImg ? nE.naturalWidth : nE.videoWidth, nh = isImg ? nE.naturalHeight : nE.videoHeight;
       if (!ow || !oh || !nw || !nh) throw new Error("size");
       var a = imgStats(oE, ow, oh), b = imgStats(nE, nw, nh);
-      var newBytes = (await (await fetch(outUrl)).blob()).size, dB = b.bright - a.bright;
+      var newBytes = curItem && curItem.res ? curItem.res.size : 0, dB = b.bright - a.bright;
       var rows = [
         ["الدقة", ow + "×" + oh + " ← " + nw + "×" + nh + " (×" + (nw / ow).toFixed(1) + ")"],
         ["الحدة", pct(b.sharp, a.sharp) + " عند نفس حجم العرض" + (b.sharp > a.sharp ? " (تفاصيل أوضح)" : " (أنعم)")],
@@ -1725,6 +1742,73 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
       });
     } catch (e) { box.textContent = "تعذّر حساب الفروقات، جرّب مرة ثانية."; }
   }
+  /* ---- Archive: every chosen file stays in this list while the page is open (oldest on top, new ones below) ---- */
+  var archive = [], curItem = null;
+  function blobUrl(it) { if (!it.resUrl) it.resUrl = URL.createObjectURL(it.res); return it.resUrl; }
+  function btnEl(label, fn) { var b = document.createElement("button"); b.type = "button"; b.className = "btn small"; b.textContent = label; b.addEventListener("click", fn); return b; }
+  function addToArchive(f) {
+    var it = { file: f, kind: isImg ? "image" : "video", name: f.name, size: f.size, url: isImg ? srcUrl : src.src, res: null, resUrl: null, time: new Date() };
+    archive.push(it); curItem = it; renderArchive();
+  }
+  function archiveResult(blob) {
+    if (!curItem) return;
+    if (curItem.resUrl) URL.revokeObjectURL(curItem.resUrl);
+    curItem.res = blob; curItem.resUrl = null; renderArchive();
+  }
+  function renderArchive() {
+    var box = $("qArch"); box.textContent = "";
+    if (!archive.length) { var e = document.createElement("div"); e.className = "msg"; e.textContent = "ما فيه شي في الأرشيف بعد."; box.appendChild(e); return; }
+    archive.forEach(function (it) {
+      var card = document.createElement("div"); card.className = "arch-item" + (it === curItem ? " on" : "");
+      var th = document.createElement(it.kind === "image" ? "img" : "video");
+      th.className = "ath"; th.src = it.url;
+      if (it.kind !== "image") { th.muted = true; th.preload = "metadata"; }
+      var info = document.createElement("div"), nm = document.createElement("div"), mt = document.createElement("div"), bt = document.createElement("div");
+      info.className = "arch-info"; nm.className = "nm"; mt.className = "mt"; bt.className = "arch-btns";
+      nm.textContent = it.name;
+      mt.textContent = (it.kind === "image" ? "صورة" : "فيديو") + " · " + (it.size / 1048576).toFixed(2) + " MB · " + it.time.toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" }) + (it.res ? " · تم التحسين" : " · بانتظار التحسين");
+      bt.appendChild(btnEl("اختيار", function () { selectItem(it); }));
+      if (it.res) {
+        bt.appendChild(btnEl("عرض الفرق", function () { openItemCmp(it); }));
+        var a = document.createElement("a");
+        a.className = "btn small"; a.href = blobUrl(it); a.textContent = "تحميل";
+        a.download = it.kind === "image" ? "enhanced.png" : (it.res.type.indexOf("mp4") >= 0 ? "enhanced.mp4" : "enhanced.webm");
+        bt.appendChild(a);
+      }
+      bt.appendChild(btnEl("حذف", function () { removeItem(it); }));
+      info.appendChild(nm); info.appendChild(mt); info.appendChild(bt);
+      card.appendChild(th); card.appendChild(info); box.appendChild(card);
+    });
+  }
+  function selectItem(it) {
+    if (busy) return;
+    curItem = it; file = it.file; isImg = it.kind === "image";
+    if (isImg) { srcUrl = it.url; } else { src.src = it.url; src.load(); }
+    $("qGo").disabled = false; $("qAI").disabled = false;
+    $("qGo").textContent = isImg ? "تحسين الصورة" : "تحسين الفيديو";
+    $("qAI").textContent = isImg ? "✨ AI تحسين الصورة" : "✨ AI تحسين الفيديو";
+    $("qFps").closest("label").hidden = isImg;
+    $("qCmpBox").hidden = true; $("qAct").hidden = !it.res;
+    if (it.res) { $("qDl").href = blobUrl(it); $("qDl").download = it.kind === "image" ? "enhanced.png" : "enhanced.webm"; }
+    $("qMsg").textContent = it.res ? "هذا الملف تم تحسينه. اضغط عرض الفرق، أو حمّله." : "تم اختيار " + it.name + ". اضغط التحسين أو AI.";
+    renderArchive();
+  }
+  function openItemCmp(it) {
+    if (busy || !it.res) return;
+    selectItem(it);
+    var u = blobUrl(it);
+    if (isImg) { $("qOldI").src = it.url; $("qNewI").src = u; } else { ov.src = it.url; nv.src = u; }
+    $("qCmpBox").hidden = false; ov.hidden = nv.hidden = isImg; $("qOldI").hidden = $("qNewI").hidden = !isImg;
+    ov.currentTime = 0; nv.currentTime = 0; showDiff();
+  }
+  function removeItem(it) {
+    if (busy) return;
+    archive = archive.filter(function (x) { return x !== it; });
+    [it.url, it.resUrl].forEach(function (u) { if (u) URL.revokeObjectURL(u); });
+    if (curItem === it) { curItem = null; file = null; $("qGo").disabled = true; $("qAI").disabled = true; $("qAct").hidden = true; $("qCmpBox").hidden = true; $("qMsg").textContent = "اختر صورة أو فيديو ثاني."; }
+    renderArchive();
+  }
+  renderArchive();
   $("qAI").addEventListener("click", function () { if (!file || busy) return; aiPending = true; $("qGo").click(); });
   $("qFile").addEventListener("change", function (e) { setFile(e.target.files[0]); });
   var qs = $("qual");
@@ -1776,7 +1860,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     } catch (err) { fail(err); }
   });
 
-  $("qCmp").addEventListener("click", function () { $("qCmpBox").hidden = false; ov.hidden = nv.hidden = isImg; $("qOldI").hidden = $("qNewI").hidden = !isImg; ov.currentTime = 0; nv.currentTime = 0; showDiff(); });
+  $("qCmp").addEventListener("click", function () { if (curItem && curItem.res) { openItemCmp(curItem); return; } $("qCmpBox").hidden = false; ov.hidden = nv.hidden = isImg; $("qOldI").hidden = $("qNewI").hidden = !isImg; ov.currentTime = 0; nv.currentTime = 0; showDiff(); });
   ov.addEventListener("play", function () { nv.currentTime = ov.currentTime; nv.play().catch(function () {}); });
   ov.addEventListener("pause", function () { nv.pause(); });
   ov.addEventListener("seeking", function () { nv.currentTime = ov.currentTime; });
