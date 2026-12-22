@@ -77,6 +77,11 @@ body.qon header ~ section:not(#qual), body.qon header ~ #mergedbox { display: no
 #qual .stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #qNewI { clip-path: inset(0 0 0 50%); pointer-events: none; }
 </style>
+<style>
+#qDiffs { display: grid; gap: 8px; margin-top: 4px; }
+#qDiffs div { background: var(--surface-2); border-radius: 14px; padding: 10px 14px; color: var(--fg); font-size: .95rem; }
+#qDiffs b { color: var(--accent); }
+</style>
 </head><body>
 <div id="splash" onclick="this.remove()" aria-hidden="true">
   <span class="ring"></span>
@@ -360,8 +365,8 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
   <div class="track"><div class="fill" id="qBar"></div></div>
   <div class="msg" id="qMsg">اختر صورة أو فيديو، ثم اضغط التحسين أو AI.</div>
   <div class="row" id="qAct" hidden>
-    <a class="btn primary" id="qDl" download>تحميل الفيديو المحسّن</a>
-    <button class="btn" id="qCmp" type="button">الفرق</button>
+    <a class="btn primary" id="qDl" download>تحميل المحسّن</a>
+    <button class="btn" id="qCmp" type="button">عرض الفرق</button>
   </div>
   <div id="qCmpBox" hidden>
     <div class="stage">
@@ -372,6 +377,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     </div>
     <input type="range" id="qCmpRange" min="0" max="100" value="50" aria-label="شريط الفرق">
     <div class="msg">يسار: الأصلي. يمين: المحسّن. حرّك الشريط.</div>
+    <div id="qDiffs" class="diffs"></div>
   </div>
   <canvas id="qCanvas"></canvas>
 </section>
@@ -1533,9 +1539,9 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     "vec3 den=ac/ws;vec3 fine=fs/8.;" +
     "vec3 coarse=(at(s,vec2(-3.*px.x,0.))+at(s,vec2(3.*px.x,0.))+at(s,vec2(0.,-3.*px.y))+at(s,vec2(0.,3.*px.y)))/4.;" +
     "vec3 d1=den-fine;float g=smoothstep(0.004,0.06,length(d1));" +
-    "vec3 o=den+0.9*d1*g+0.35*(den-coarse);o=mix(o,(o-lv.x)/(lv.y-lv.x),0.5);" +
+    "vec3 o=den+1.3*d1*g+0.6*(den-coarse);o=mix(o,(o-lv.x)/(lv.y-lv.x),0.6);" +
     "float l=dot(o,vec3(0.299,0.587,0.114));" +
-    "return clamp(mix(vec3(l),o,1.15),0.0,1.0);}" +
+    "return clamp(mix(vec3(l),o,1.3),0.0,1.0);}" +
     "void main(){vec3 a=t<1.0?enh(A):vec3(0.);gl_FragColor=vec4(mix(a,enh(B),t),1.);}";
   var progAI = null, aiU = {};
   function useAI(t) {
@@ -1627,12 +1633,97 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
         $("qBar").style.width = Math.round(p * 100) + "%";
         $("qMsg").textContent = "الذكاء الاصطناعي يكبّر الصورة: " + Math.round(p * 100) + "%";
       }).then(function (big) {
-        big.toBlob(function (blob) { if (blob) finishImg(blob, url); else fail(new Error("ما قدر يحفظ الصورة")); }, "image/png");
+        var outC; try { outC = postEnhance(big); } catch (e) { outC = big; }
+        outC.toBlob(function (blob) { if (blob) finishImg(blob, url); else fail(new Error("ما قدر يحفظ الصورة")); }, "image/png");
       }).catch(function () {
         processImage();   // the neural model could not run here: use the local enhancement instead
       });
     };
     im.src = url;
+  }
+    var FSPOST = "precision mediump float;uniform sampler2D S;uniform vec2 px;uniform float amt;uniform float cl;uniform float con;uniform float sat;varying vec2 v;" +
+    "void main(){vec3 c=texture2D(S,v).rgb;" +
+    "vec3 b1=(texture2D(S,v+vec2(-px.x,0.)).rgb+texture2D(S,v+vec2(px.x,0.)).rgb+texture2D(S,v+vec2(0.,-px.y)).rgb+texture2D(S,v+vec2(0.,px.y)).rgb)*0.25;" +
+    "vec3 b2=(texture2D(S,v+vec2(-3.*px.x,0.)).rgb+texture2D(S,v+vec2(3.*px.x,0.)).rgb+texture2D(S,v+vec2(0.,-3.*px.y)).rgb+texture2D(S,v+vec2(0.,3.*px.y)).rgb)*0.25;" +
+    "vec3 o=c+amt*(c-b1)+cl*(c-b2);o=(o-0.5)*con+0.5;" +
+    "float l=dot(o,vec3(0.299,0.587,0.114));o=mix(vec3(l),o,sat);" +
+    "gl_FragColor=vec4(clamp(o,0.0,1.0),1.0);}";
+  var progPost = null;
+  function postEnhance(src2d) {
+    initGL();
+    canvas.width = src2d.width; canvas.height = src2d.height; gl.viewport(0, 0, canvas.width, canvas.height);
+    if (!progPost) {
+      var p = gl.createProgram();
+      gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
+      gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FSPOST));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error("تعذّر تجهيز مرحلة الوضوح");
+      progPost = p;
+    }
+    gl.useProgram(progPost);
+    var ap = gl.getAttribLocation(progPost, "p");
+    gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    var tx = tex();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src2d);
+    gl.uniform1i(gl.getUniformLocation(progPost, "S"), 0);
+    gl.uniform2f(gl.getUniformLocation(progPost, "px"), 1 / src2d.width, 1 / src2d.height);
+    gl.uniform1f(gl.getUniformLocation(progPost, "amt"), 0.9);
+    gl.uniform1f(gl.getUniformLocation(progPost, "cl"), 0.6);
+    gl.uniform1f(gl.getUniformLocation(progPost, "con"), 1.12);
+    gl.uniform1f(gl.getUniformLocation(progPost, "sat"), 1.3);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.deleteTexture(tx);
+    return canvas;
+  }
+  function ready(v) {
+    return new Promise(function (r) {
+      if (v.readyState >= 2 && !v.seeking) return r();
+      var ev = v.readyState >= 2 ? "seeked" : "loadeddata";
+      var t = setTimeout(r, 4000);
+      v.addEventListener(ev, function f() { clearTimeout(t); v.removeEventListener(ev, f); r(); });
+    });
+  }
+  function imgStats(el, w, h) {
+    var dw = 1024, dh = Math.max(1, Math.round(1024 * h / w)), n = dw * dh;
+    var c = document.createElement("canvas"); c.width = dw; c.height = dh;
+    var x = c.getContext("2d"); x.drawImage(el, 0, 0, dw, dh);
+    var d = x.getImageData(0, 0, dw, dh).data, L = new Float32Array(n), sat = 0, sum = 0, i, j;
+    for (i = 0; i < n; i++) {
+      var r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      L[i] = 0.299 * r + 0.587 * g + 0.114 * b; sum += L[i]; sat += mx ? (mx - mn) / mx : 0;
+    }
+    var mean = sum / n, va = 0, grad = 0;
+    for (i = 0; i < n; i++) va += (L[i] - mean) * (L[i] - mean);
+    for (var yy = 1; yy < dh; yy++) for (var xx = 1; xx < dw; xx++) { j = yy * dw + xx; grad += Math.abs(L[j] - L[j - 1]) + Math.abs(L[j] - L[j - dw]); }
+    return { sharp: grad / n, contrast: Math.sqrt(va / n), sat: sat / n, bright: mean };
+  }
+  function pct(n, o) { if (!o) return "—"; var d = Math.round((n - o) / o * 100); return (d > 0 ? "+" : "") + d + "%"; }
+  async function showDiff() {
+    var box = $("qDiffs");
+    box.textContent = "جارٍ حساب الفروقات…";
+    try {
+      var oE = isImg ? $("qOldI") : ov, nE = isImg ? $("qNewI") : nv;
+      if (!isImg) { await ready(ov); await ready(nv); }
+      var ow = isImg ? oE.naturalWidth : oE.videoWidth, oh = isImg ? oE.naturalHeight : oE.videoHeight;
+      var nw = isImg ? nE.naturalWidth : nE.videoWidth, nh = isImg ? nE.naturalHeight : nE.videoHeight;
+      if (!ow || !oh || !nw || !nh) throw new Error("size");
+      var a = imgStats(oE, ow, oh), b = imgStats(nE, nw, nh);
+      var newBytes = (await (await fetch(outUrl)).blob()).size, dB = b.bright - a.bright;
+      var rows = [
+        ["الدقة", ow + "×" + oh + " ← " + nw + "×" + nh + " (×" + (nw / ow).toFixed(1) + ")"],
+        ["الحدة", pct(b.sharp, a.sharp) + " عند نفس حجم العرض" + (b.sharp > a.sharp ? " (تفاصيل أوضح)" : " (أنعم)")],
+        ["التباين", pct(b.contrast, a.contrast)],
+        ["الألوان", pct(b.sat, a.sat) + (b.sat > a.sat ? " (أقوى)" : " (أهدأ)")],
+        ["السطوع", Math.abs(dB) < 4 ? "نفسه تقريباً" : (dB > 0 ? "أفتح بحوالي " : "أغمق بحوالي ") + Math.round(Math.abs(dB)) + " درجة"],
+        ["حجم الملف", (file.size / 1048576).toFixed(2) + " MB ← " + (newBytes / 1048576).toFixed(2) + " MB"]
+      ];
+      box.textContent = "";
+      rows.forEach(function (rw) {
+        var p = document.createElement("div"), s = document.createElement("b");
+        s.textContent = rw[0] + ": "; p.appendChild(s); p.appendChild(document.createTextNode(rw[1])); box.appendChild(p);
+      });
+    } catch (e) { box.textContent = "تعذّر حساب الفروقات، جرّب مرة ثانية."; }
   }
   $("qAI").addEventListener("click", function () { if (!file || busy) return; aiPending = true; $("qGo").click(); });
   $("qFile").addEventListener("change", function (e) { setFile(e.target.files[0]); });
@@ -1685,7 +1776,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     } catch (err) { fail(err); }
   });
 
-  $("qCmp").addEventListener("click", function () { $("qCmpBox").hidden = false; ov.hidden = nv.hidden = isImg; $("qOldI").hidden = $("qNewI").hidden = !isImg; ov.currentTime = 0; nv.currentTime = 0; });
+  $("qCmp").addEventListener("click", function () { $("qCmpBox").hidden = false; ov.hidden = nv.hidden = isImg; $("qOldI").hidden = $("qNewI").hidden = !isImg; ov.currentTime = 0; nv.currentTime = 0; showDiff(); });
   ov.addEventListener("play", function () { nv.currentTime = ov.currentTime; nv.play().catch(function () {}); });
   ov.addEventListener("pause", function () { nv.pause(); });
   ov.addEventListener("seeking", function () { nv.currentTime = ov.currentTime; });
