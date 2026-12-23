@@ -99,6 +99,9 @@ body.qon header ~ section:not(#qual), body.qon header ~ #mergedbox { display: no
 .xbtn { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-size: 1rem; cursor: pointer; }
 .xbtn:hover { border-color: #ec4899; color: #ec4899; }
 </style>
+<style>
+.wrap > .mode { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 8px); z-index: 20; }
+</style>
 </head><body>
 <div id="splash" onclick="this.remove()" aria-hidden="true">
   <span class="ring"></span>
@@ -1909,7 +1912,8 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
 <script>
 (function () {
   var hdr = document.querySelector("header"), h1 = hdr && hdr.querySelector("h1"), q = document.getElementById("qual");
-  if (hdr && q) hdr.insertAdjacentElement("afterend", q);
+  var tabs = document.querySelector(".mode");
+  if (q && (tabs || hdr)) (tabs || hdr).insertAdjacentElement("afterend", q);
   if (h1) h1.insertAdjacentHTML("afterbegin", '<span class="brand" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h14M13 4l4 4-4 4M21 16H7M11 12l-4 4 4 4"/></svg></span>');
   var qm = document.querySelector('input[name="qmode"]'), modes = document.querySelectorAll('input[name="mode"]');
   function sync() {
