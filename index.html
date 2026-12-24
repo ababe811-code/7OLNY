@@ -102,6 +102,16 @@ body.qon header ~ section:not(#qual), body.qon header ~ #mergedbox { display: no
 <style>
 .wrap > .mode { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 8px); z-index: 20; }
 </style>
+<style>
+html { scrollbar-gutter: stable; }
+body { overflow-x: clip; }
+.wrap, .wrap * { box-sizing: border-box; }
+.wrap { width: 100%; margin-inline: auto; }
+.wrap > * { min-width: 0; }
+.wrap > section, .wrap > #mergedbox, .wrap > .mode, #qual { width: 100%; max-width: 100%; margin-inline: 0; }
+#qual { grid-template-columns: minmax(0, 1fr); }
+#qual > * { min-width: 0; max-width: 100%; }
+</style>
 </head><body>
 <div id="splash" onclick="this.remove()" aria-hidden="true">
   <span class="ring"></span>
