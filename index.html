@@ -1543,6 +1543,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
   }
   function loop() {
     if (!running) return;
+    if (VID_DIRTY && vidTex) { VID_DIRTY = false; gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, vidTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 128, 128, 0, gl.RGBA, gl.UNSIGNED_BYTE, VID_MASK); gl.activeTexture(gl.TEXTURE0); }
     if (!hasRVFC && src.currentTime !== lastT) { lastT = src.currentTime; pushFrame(); }
     var blend = !aiFlag && fps > 1000 / srcInt * 1.2;
     draw(blend ? Math.min(1, (performance.now() - arrive) / srcInt) : 1);
@@ -1566,6 +1567,39 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     $("qMsg").textContent = "تم التحسين";
   }
 
+  /* ---- Scene segmentation (SegFormer ADE20K): finds sea, sky, vegetation, buildings and people ---- */
+  var SEG_MASK = null, segSess = null, segLoading = null;
+  var SEG_MAP = (function () {
+    var m = {};
+    function set(ids, r, g, b, a) { ids.forEach(function (i) { m[i] = [r, g, b, a]; }); }
+    set([21, 26, 60, 128, 113, 109], 255, 0, 0, 0);
+    set([2], 0, 255, 0, 0);
+    set([4, 9, 17, 66, 72, 92, 29, 1, 25, 48], 0, 0, 255, 0);
+    set([12], 0, 0, 0, 255);
+    return m;
+  })();
+  function loadSeg() {
+    if (segSess) return Promise.resolve(segSess);
+    if (!segLoading) segLoading = loadSR().then(function () { return ort.InferenceSession.create("seg.onnx", { executionProviders: ["webgpu", "wasm"] }); }).then(function (s) { segSess = s; return s; });
+    return segLoading;
+  }
+  async function segmentImage(src2d) {
+    var s = await loadSeg();
+    var c5 = document.createElement("canvas"); c5.width = 512; c5.height = 512;
+    c5.getContext("2d").drawImage(src2d, 0, 0, 512, 512);
+    var d = c5.getContext("2d").getImageData(0, 0, 512, 512).data, P = 512 * 512;
+    var mean = [0.485, 0.456, 0.406], sd = [0.229, 0.224, 0.225], inp = new Float32Array(3 * P), p, k;
+    for (p = 0; p < P; p++) for (k = 0; k < 3; k++) inp[k * P + p] = (d[p * 4 + k] / 255 - mean[k]) / sd[k];
+    var res = await s.run({ pixel_values: new ort.Tensor("float32", inp, [1, 3, 512, 512]) });
+    var L = res.logits.data, N = 128 * 128, C = 150, out = new Uint8Array(N * 4), q, ch, best, bi, t, val;
+    for (q = 0; q < N; q++) {
+      best = -1e30; bi = 0;
+      for (ch = 0; ch < C; ch++) { val = L[ch * N + q]; if (val > best) { best = val; bi = ch; } }
+      t = SEG_MAP[bi];
+      if (t) { out[q * 4] = t[0]; out[q * 4 + 1] = t[1]; out[q * 4 + 2] = t[2]; out[q * 4 + 3] = t[3]; }
+    }
+    return out;
+  }
   var isImg = false, srcUrl = null;
   var aiFlag = false, aiPending = false, lev = [0, 1];
   function setFile(f) {
@@ -1620,7 +1654,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
       return [Math.min(L[Math.floor(L.length * 0.01)] / 255, 0.15), Math.max(L[Math.floor(L.length * 0.99)] / 255, 0.85)];
     } catch (e) { return [0, 1]; }
   }
-  var FSAI = "precision mediump float;uniform sampler2D A;uniform sampler2D B;uniform vec2 px;uniform float t;uniform vec2 lv;varying vec2 v;" +
+  var FSAI = "precision mediump float;uniform sampler2D A;uniform sampler2D B;uniform sampler2D M;uniform vec2 px;uniform float t;uniform vec2 lv;varying vec2 v;" +
     "vec3 at(sampler2D s,vec2 o){return texture2D(s,v+o).rgb;}" +
     "void nb(vec3 n,vec3 c,inout vec3 ac,inout float ws,inout vec3 fs){vec3 d=n-c;float w=exp(-dot(d,d)*40.);ac+=n*w;ws+=w;fs+=n;}" +
     "vec3 enh(sampler2D s){vec3 c=at(s,vec2(0.));vec3 ac=c,fs=vec3(0.);float ws=1.;" +
@@ -1628,7 +1662,8 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     "vec3 den=ac/ws;vec3 fine=fs/8.;" +
     "vec3 coarse=(at(s,vec2(-3.*px.x,0.))+at(s,vec2(3.*px.x,0.))+at(s,vec2(0.,-3.*px.y))+at(s,vec2(0.,3.*px.y)))/4.;" +
     "vec3 d1=den-fine;float g=mix(0.35,1.0,smoothstep(0.03,0.10,length(d1)));" +
-    "float dl=dot((2.0*d1+1.0*(den-coarse))*g,vec3(0.299,0.587,0.114));vec3 o=den+vec3(dl);" +
+    "vec4 mk=texture2D(M,v);float mF=clamp(1.0+0.3*mk.r+0.2*mk.b+0.1*mk.g-0.4*mk.a,0.3,2.0);float mM=clamp(1.0+0.9*mk.r+0.5*mk.b+0.2*mk.g-0.5*mk.a,0.3,2.0);" +
+    "float dl=dot((2.0*mF*d1+1.0*mM*(den-coarse))*g,vec3(0.299,0.587,0.114));vec3 o=den+vec3(dl);" +
     "" +
     "float l2=dot(o,vec3(0.299,0.587,0.114));return clamp(mix(vec3(l2),o,0.85),0.0,1.0);}" +
     "void main(){vec3 a=t<1.0?enh(A):vec3(0.);gl_FragColor=vec4(mix(a,enh(B),t),1.);}";
@@ -1642,6 +1677,8 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
       gl.useProgram(progAI);
       gl.uniform1i(gl.getUniformLocation(progAI, "A"), 0);
       gl.uniform1i(gl.getUniformLocation(progAI, "B"), 1);
+      gl.uniform1i(gl.getUniformLocation(progAI, "M"), 2);
+      if (!vidTex) vidTex = mkMaskTex();
       aiU = { px: gl.getUniformLocation(progAI, "px"), t: gl.getUniformLocation(progAI, "t"), lv: gl.getUniformLocation(progAI, "lv") };
     }
     gl.useProgram(progAI);
@@ -1650,7 +1687,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     gl.uniform2f(aiU.px, 1 / vw, 1 / vh); gl.uniform1f(aiU.t, t); gl.uniform2f(aiU.lv, lev[0], lev[1]);
   }
   /* Neural upscaler: Real-ESRGAN x4 (ONNX) running in the browser with ONNX Runtime */
-  var SR = null, srLoading = null;
+  var SR = null, srLoading = null, expGamma = 1;
   function loadScript(src) {
     return new Promise(function (ok, no) {
       var s = document.createElement("script"); s.src = src; s.onload = ok;
@@ -1679,6 +1716,11 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     var c = document.createElement("canvas"); c.width = W; c.height = H;
     c.getContext("2d").drawImage(im, 0, 0, W, H);
     var px = c.getContext("2d").getImageData(0, 0, W, H).data;
+    var sL = 0; for (var q0 = 0; q0 < px.length; q0 += 4) sL += 0.299 * px[q0] + 0.587 * px[q0 + 1] + 0.114 * px[q0 + 2];
+    var mL = Math.min(0.92, Math.max(0.08, sL / (255 * W * H)));
+    expGamma = Math.min(1.25, Math.max(0.8, Math.log(0.5) / Math.log(mL)));
+    SEG_MASK = null;
+    try { SEG_MASK = await segmentImage(c); } catch (e) { SEG_MASK = null; }
     var T = 128, P = 8, N = T + 2 * P, O = 4 * N;
     var out = document.createElement("canvas"); out.width = W * 4; out.height = H * 4;
     var ox = out.getContext("2d"), pic = ox.createImageData(W * 4, H * 4), od = pic.data;
@@ -1731,15 +1773,21 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     };
     im.src = url;
   }
-    var FSPOST = "precision mediump float;uniform sampler2D S;uniform vec2 px;uniform float amt;uniform float tx;uniform float cl;uniform float con;uniform float sat;varying vec2 v;" +
+    var FSPOST = "precision mediump float;uniform sampler2D S;uniform sampler2D M;uniform vec2 px;uniform float amt;uniform float tx;uniform float cl;uniform float con;uniform float sat;uniform float gm;varying vec2 v;" +
     "void main(){vec3 c=texture2D(S,v).rgb;" +
     "vec3 b1=(texture2D(S,v+vec2(-px.x,0.)).rgb+texture2D(S,v+vec2(px.x,0.)).rgb+texture2D(S,v+vec2(0.,-px.y)).rgb+texture2D(S,v+vec2(0.,px.y)).rgb)*0.25;" +
     "vec3 b3=(texture2D(S,v+vec2(-2.*px.x,0.)).rgb+texture2D(S,v+vec2(2.*px.x,0.)).rgb+texture2D(S,v+vec2(0.,-2.*px.y)).rgb+texture2D(S,v+vec2(0.,2.*px.y)).rgb)*0.25;" +
     "vec3 b2=(texture2D(S,v+vec2(-3.*px.x,0.)).rgb+texture2D(S,v+vec2(3.*px.x,0.)).rgb+texture2D(S,v+vec2(0.,-3.*px.y)).rgb+texture2D(S,v+vec2(0.,3.*px.y)).rgb)*0.25;" +
-    "vec3 lum=vec3(0.299,0.587,0.114);float d1=dot(c-b1,lum);float d2=dot(c-b3,lum);" +
+    "vec3 lum=vec3(0.299,0.587,0.114);vec4 m=texture2D(M,v);" +
+    "float wW=m.r;float sW=m.g;float tW=m.b;float pW=m.a;" +
+    "float mF=clamp(1.0+0.5*wW+0.2*tW+0.1*sW-0.4*pW,0.3,2.0);" +
+    "float mM=clamp(1.0+1.6*wW+0.5*tW+0.2*sW-0.5*pW,0.3,2.0);" +
+    "float mC=clamp(1.0+0.8*wW+0.2*sW-0.3*pW,0.3,2.0);" +
+    "float d1=dot(c-b1,lum);float d2=dot(c-b3,lum);" +
     "float e=max(abs(d1),abs(d2));float g=mix(0.35,1.0,smoothstep(0.04,0.12,e));" +
-    "float dl=g*(amt*d1+tx*d2+cl*dot(c-b2,lum));" +
-    "vec3 o=c+vec3(dl);float L=dot(o,lum);o+=vec3((L-0.5)*con+0.5-L);" +
+    "float dl=g*(amt*mF*d1+tx*mM*d2+cl*mC*dot(c-b2,lum));" +
+    "vec3 o=c+vec3(dl);float L0=dot(o,lum);float Ln=pow(max(L0,0.0001),gm);o=o*(Ln/max(L0,0.0001));" +
+    "float L=dot(o,lum);o+=vec3((L-0.5)*con+0.5-L);" +
     "o=mix(vec3(dot(o,lum)),o,sat);" +
     "gl_FragColor=vec4(clamp(o,0.0,1.0),1.0);}";
   var progPost = null;
@@ -1761,14 +1809,22 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     var tx = tex();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src2d);
     gl.uniform1i(gl.getUniformLocation(progPost, "S"), 0);
+    gl.activeTexture(gl.TEXTURE1);
+    var mtx = tex();
+    if (SEG_MASK) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 128, 128, 0, gl.RGBA, gl.UNSIGNED_BYTE, SEG_MASK);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+    gl.uniform1i(gl.getUniformLocation(progPost, "M"), 1);
+    gl.activeTexture(gl.TEXTURE0);
     gl.uniform2f(gl.getUniformLocation(progPost, "px"), 1 / src2d.width, 1 / src2d.height);
-    gl.uniform1f(gl.getUniformLocation(progPost, "amt"), 2.4);
-    gl.uniform1f(gl.getUniformLocation(progPost, "cl"), 1.0);
-    gl.uniform1f(gl.getUniformLocation(progPost, "con"), 1.1);
+    gl.uniform1f(gl.getUniformLocation(progPost, "amt"), 3.0);
+    gl.uniform1f(gl.getUniformLocation(progPost, "cl"), 1.2);
+    gl.uniform1f(gl.getUniformLocation(progPost, "con"), 1.15);
     gl.uniform1f(gl.getUniformLocation(progPost, "sat"), 0.85);
-    gl.uniform1f(gl.getUniformLocation(progPost, "tx"), 1.2);
+    gl.uniform1f(gl.getUniformLocation(progPost, "gm"), expGamma);
+    gl.uniform1f(gl.getUniformLocation(progPost, "wb"), 0.6);
+    gl.uniform1f(gl.getUniformLocation(progPost, "tx"), 1.5);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.deleteTexture(tx);
+    gl.deleteTexture(tx); gl.deleteTexture(mtx);
     return canvas;
   }
   function ready(v) {
@@ -1910,6 +1966,25 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     $("qMsg").textContent = "اختر ملف";
     renderArchive();
   });
+  /* ---- Video: the same scene segmentation, refreshed in the background while recording ---- */
+  var VID_MASK = null, VID_DIRTY = false, vidSegBusy = false, vidTex = null, vseg = null;
+  function mkMaskTex() {
+    gl.activeTexture(gl.TEXTURE2);
+    var t = tex();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+    gl.activeTexture(gl.TEXTURE0);
+    return t;
+  }
+  function vidSegLoop() {
+    if (!running || !aiFlag) return;
+    if (vidSegBusy) { setTimeout(vidSegLoop, 300); return; }
+    vidSegBusy = true;
+    if (!vseg) { vseg = document.createElement("canvas"); vseg.width = 512; vseg.height = 512; }
+    vseg.getContext("2d").drawImage(src, 0, 0, 512, 512);
+    segmentImage(vseg).then(function (m) { VID_MASK = m; VID_DIRTY = true; }).catch(function () {}).then(function () {
+      vidSegBusy = false; setTimeout(vidSegLoop, 300);
+    });
+  }
   $("qAI").addEventListener("click", function () { if (!file || busy) return; aiPending = true; $("qGo").click(); });
   $("qFile").addEventListener("change", function (e) { setFile(e.target.files[0]); });
   var qs = $("qual");
@@ -1953,6 +2028,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
       rec.onstop = done;
       rec.start(500);
       src.currentTime = 0; arrive = 0; srcInt = 1000 / 30; lastT = -1; running = true;
+      if (aiFlag) { VID_MASK = null; VID_DIRTY = false; if (!vidTex) vidTex = mkMaskTex(); vidSegLoop(); }
       src.onended = function () { running = false; setTimeout(function () { if (rec.state !== "inactive") rec.stop(); }, 300); };
       if (hasRVFC) { var cb = function () { if (!running) return; pushFrame(); src.requestVideoFrameCallback(cb); }; src.requestVideoFrameCallback(cb); }
       src.play().catch(fail);
