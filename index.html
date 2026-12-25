@@ -112,6 +112,55 @@ body { overflow-x: clip; }
 #qual { grid-template-columns: minmax(0, 1fr); }
 #qual > * { min-width: 0; max-width: 100%; }
 </style>
+<style>
+/* Quality mode: only the tabs and the quality panel stay */
+body.qon .wrap > *:not(header):not(.mode):not(#qual):not(.toastwrap) { display: none !important; }
+/* iPhone zooms the page when a field has a small font: keep fields at 16px */
+input, select, textarea { font-size: 16px !important; }
+html { overscroll-behavior-y: contain; }
+/* Palette */
+:root { --accent: #7c3aed; --accent-soft: #f3e8ff; --grad: linear-gradient(135deg, #7c3aed 0%, #ec4899 55%, #f59e0b 100%); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent: #c084fc; --accent-soft: #2e1a4f; } }
+:root[data-theme="dark"] { --accent: #c084fc; --accent-soft: #2e1a4f; }
+h1 { background: linear-gradient(90deg, #a855f7, #ec4899, #f59e0b, #a855f7); background-size: 300% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 6s linear infinite; }
+.mode input:checked + span, .btn.primary, .fill { background: var(--grad) !important; }
+.mode input:checked + span { color: #fff !important; box-shadow: 0 8px 18px rgba(236, 72, 153, .35) !important; }
+.btn.primary { color: #fff !important; border: 0 !important; box-shadow: 0 10px 22px rgba(236, 72, 153, .3); }
+.panel, #qual, .file, .arch-item, .res { border: 1.5px solid transparent; background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--grad) border-box; }
+/* Motion */
+.btn { transition: transform .15s ease, box-shadow .2s ease, filter .2s ease, border-color .2s ease; }
+.btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.05); }
+.btn:active:not(:disabled) { transform: scale(.96); }
+.btn:disabled { opacity: .45; }
+.mode span { transition: background .35s ease, color .35s ease, transform .2s ease; }
+.mode label:active span { transform: scale(.96); }
+.drop { transition: border-color .3s ease, transform .2s ease; }
+.drop:active { transform: scale(.99); }
+.drop.over { animation: glow 1.2s infinite; }
+.wrap > header { animation: rise .6s cubic-bezier(.2, .8, .2, 1) both; }
+.wrap > .mode { animation: rise .6s .08s both; }
+.wrap > section, #qual { animation: rise .6s .16s both; }
+#qCmpBox:not([hidden]) { animation: pop .45s both; }
+.file, .res, .arch-item { animation: pop .35s both; }
+#qDiffs > div:nth-child(1) { animation: rise .4s .05s both; }
+#qDiffs > div:nth-child(2) { animation: rise .4s .12s both; }
+#qDiffs > div:nth-child(3) { animation: rise .4s .19s both; }
+#qDiffs > div:nth-child(4) { animation: rise .4s .26s both; }
+#qDiffs > div:nth-child(5) { animation: rise .4s .33s both; }
+#qDiffs > div:nth-child(6) { animation: rise .4s .40s both; }
+.brand { animation: floaty 3.2s ease-in-out infinite; }
+/* Pull down at the top to refresh */
+#ptr { position: fixed; top: 0; left: 50%; transform: translate(-50%, -70px); width: 46px; height: 46px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); display: grid; place-items: center; z-index: 60; transition: transform .25s ease; pointer-events: none; }
+#ptr::before { content: ""; width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--accent); border-top-color: transparent; }
+#ptr.spin::before { animation: spinRing .7s linear infinite; }
+@keyframes spinRing { to { transform: rotate(360deg); } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes shimmer { to { background-position: 200% center; } }
+@keyframes floaty { 50% { transform: translateY(-4px); } }
+@keyframes glow { 0% { box-shadow: 0 0 0 0 rgba(236, 72, 153, .35); } 100% { box-shadow: 0 0 0 14px rgba(236, 72, 153, 0); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
 </head><body>
 <div id="splash" onclick="this.remove()" aria-hidden="true">
   <span class="ring"></span>
@@ -1932,6 +1981,28 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
   }
   qm.addEventListener("change", sync);
   modes.forEach(function (r) { r.addEventListener("change", function () { qm.checked = false; sync(); }); });
+})();
+</script>
+<script>
+(function () {
+  var ptr = document.createElement("div"); ptr.id = "ptr"; document.body.appendChild(ptr);
+  var y0 = null, armed = false;
+  window.addEventListener("touchstart", function (e) {
+    y0 = window.scrollY <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
+  }, { passive: true });
+  window.addEventListener("touchmove", function (e) {
+    if (y0 === null) return;
+    var d = e.touches[0].clientY - y0;
+    if (d <= 0) { ptr.style.transform = ""; armed = false; return; }
+    ptr.style.transform = "translate(-50%, " + (Math.min(d * 0.45, 96) - 70) + "px)";
+    armed = d > 130;
+  }, { passive: true });
+  window.addEventListener("touchend", function () {
+    if (y0 === null) return;
+    if (armed) { ptr.classList.add("spin"); ptr.style.transform = "translate(-50%, 16px)"; setTimeout(function () { location.reload(); }, 450); }
+    else ptr.style.transform = "";
+    y0 = null; armed = false;
+  });
 })();
 </script>
 </body></html>
