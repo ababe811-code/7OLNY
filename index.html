@@ -166,6 +166,15 @@ h1 { background: linear-gradient(90deg, #a855f7, #ec4899, #f59e0b, #a855f7); bac
 #qual > .frow, .frow { width: 100%; min-width: 0; }
 .frow input[type=file] { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; }
 </style>
+<script>
+/* When the page reloads (pull to refresh), skip the start-up splash */
+(function () {
+  var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+  var reloaded = (nav && nav.type === 'reload') || (performance.navigation && performance.navigation.type === 1);
+  if (reloaded) document.documentElement.classList.add('reloaded');
+})();
+</script>
+<style>.reloaded #splash { display: none !important; }</style>
 </head><body>
 <div id="splash" onclick="this.remove()" aria-hidden="true">
   <span class="ring"></span>
