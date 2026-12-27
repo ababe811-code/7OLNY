@@ -185,7 +185,12 @@ body.son .wrap > *:not(header):not(.mode):not(#sep):not(.toastwrap) { display: n
 #sep .track { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
 #sep .fill { height: 100%; width: 0; background: var(--grad); transition: width .2s; }
 #sep .msg { color: var(--muted); font-size: .92rem; }
-#sep input[type=file] { font-size: 16px !important; max-width: 100%; }
+#sep input[type=file] { font-size: 16px !important; max-width: 100%; position: static !important; width: 100% !important; height: auto !important; opacity: 1 !important; pointer-events: auto !important; display: block; }
+</style>
+<style>
+.mode { grid-auto-rows: 1fr; }
+.mode label { display: flex; position: relative; }
+.mode label > span { flex: 1; min-height: 58px; display: flex; align-items: center; justify-content: center; text-align: center; }
 </style>
 </head><body>
 <div id="splash" onclick="this.remove()" aria-hidden="true">
@@ -2203,7 +2208,7 @@ async function videoConvert(it, o, progress) {
   function save() {
     try {
       var m = document.querySelector('input[name="mode"]:checked');
-      sessionStorage.setItem('hawlni-state', JSON.stringify({ q: document.body.classList.contains('qon'), m: m ? m.value : null, y: window.scrollY }));
+      sessionStorage.setItem('hawlni-state', JSON.stringify({ q: document.body.classList.contains('qon'), s: document.body.classList.contains('son'), m: m ? m.value : null, y: window.scrollY }));
     } catch (e) {}
   }
   window.addEventListener('pagehide', save);
@@ -2211,7 +2216,10 @@ async function videoConvert(it, o, progress) {
   try { s = JSON.parse(sessionStorage.getItem('hawlni-state') || 'null'); sessionStorage.removeItem('hawlni-state'); } catch (e) {}
   if (!s) return;
   setTimeout(function () {
-    if (s.q) {
+    if (s.s) {
+      var sm = document.querySelector('input[name="smode"]');
+      if (sm) { sm.checked = true; sm.dispatchEvent(new Event('change')); }
+    } else if (s.q) {
       var qm = document.querySelector('input[name="qmode"]');
       if (qm) { qm.checked = true; qm.dispatchEvent(new Event('change')); }
     } else if (s.m) {
