@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>تحميل حوّلني</title>
+<style>
+  :root { --grad: linear-gradient(135deg, #7c3aed 0%, #ec4899 55%, #f59e0b 100%); --bg: #0d0a1f; --card: #17122e; --fg: #f5f3ff; --muted: #b5aed9; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font-family: system-ui, "IBM Plex Sans Arabic", sans-serif; color: var(--fg);
+    background: radial-gradient(900px 500px at 0% -5%, #3b1d66 0%, transparent 60%), radial-gradient(800px 500px at 100% 0%, #0b3b4d 0%, transparent 55%), var(--bg);
+    padding: 28px 16px 48px; }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 2rem; margin: 8px 0 4px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  p.lead { color: var(--muted); margin: 0 0 22px; }
+  .card { background: var(--card); border-radius: 22px; padding: 18px; margin-bottom: 16px; border: 1.5px solid transparent;
+    background-image: linear-gradient(var(--card), var(--card)), var(--grad); background-origin: border-box; background-clip: padding-box, border-box; }
+  .card h2 { margin: 0 0 6px; font-size: 1.2rem; }
+  .card p { margin: 0 0 12px; color: var(--muted); font-size: .95rem; }
+  .btn { display: inline-block; padding: 12px 22px; border-radius: 999px; background: var(--grad); color: #fff; text-decoration: none; font-weight: 700; box-shadow: 0 10px 22px rgba(236,72,153,.3); }
+  .btn.off { opacity: .45; pointer-events: none; }
+  ol { color: var(--fg); padding-inline-start: 22px; margin: 8px 0 0; line-height: 1.9; }
+  ol li { margin-bottom: 4px; }
+  code { background: rgba(255,255,255,.08); padding: 2px 6px; border-radius: 6px; direction: ltr; display: inline-block; }
+  .note { color: var(--muted); font-size: .88rem; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>تحميل حوّلني</h1>
+  <p class="lead">اختر نظامك:</p>
+
+  <div class="card">
+    <h2>ويندوز</h2>
+    <p>ملف واحد يحتوي كل شي، وينثبّت التطبيق ويفتحه لك.</p>
+    <a class="btn" href="hawlni-windows.zip" download>تحميل للويندوز</a>
+    <ol>
+      <li>نزّل الملف المضغوط، وفكّه (كليك يمين ← <b>Extract All</b>).</li>
+      <li>افتح المجلد، وكليك يمين على <code>install.ps1</code> ← <b>Run with PowerShell</b>.</li>
+      <li>إذا ظهر تحذير، اضغط <b>Run anyway</b> أو <b>Yes</b>.</li>
+      <li>يتثبت التطبيق ويفتح تلقائياً، ويطلع في قائمة ابدأ.</li>
+    </ol>
+    <p class="note">إذا رفض ويندوز تشغيل السكربت، افتح PowerShell كمسؤول وشغّل هذا الأمر مرة وحدة ثم أعد المحاولة:<br><code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code></p>
+  </div>
+
+  <div class="card">
+    <h2>ماك</h2>
+    <p>يتثبت من المتصفح، بدون ملف تحميل:</p>
+    <ol>
+      <li><b>سفاري</b> (macOS Sonoma أو أحدث): افتح الرابط، ومن قائمة <b>File</b> اختر <b>Add to Dock</b>.</li>
+      <li><b>كروم</b>: افتح الرابط، واضغط أيقونة التثبيت في شريط العنوان، ثم <b>Install</b>.</li>
+    </ol>
+    <p class="note" style="margin-top:12px;"><a class="btn" href="./" style="font-size:.95rem;">افتح التطبيق</a></p>
+  </div>
+
+  <div class="card">
+    <h2>الجوال</h2>
+    <p>يشتغل من المتصفح مباشرة، وتقدر تضيفه للشاشة الرئيسية:</p>
+    <a class="btn" href="./">افتح التطبيق</a>
+    <ol>
+      <li><b>أندرويد (كروم):</b> القائمة ⋮ ثم <b>تثبيت التطبيق</b>.</li>
+      <li><b>آيفون (سفاري):</b> زر المشاركة ثم <b>إضافة إلى الشاشة الرئيسية</b>.</li>
+    </ol>
+  </div>
+</div>
+</body>
+</html>
