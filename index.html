@@ -192,6 +192,10 @@ body.son .wrap > *:not(header):not(.mode):not(#sep):not(.toastwrap) { display: n
 .mode label { display: flex; position: relative; }
 .mode label > span { flex: 1; min-height: 58px; display: flex; align-items: center; justify-content: center; text-align: center; }
 </style>
+<style>
+.choose { font-weight: 600 !important; padding: 8px 16px !important; border-radius: 999px !important; box-shadow: 0 8px 18px rgba(236, 72, 153, .3) !important; }
+#sep input[type=file]::file-selector-button { font: inherit; font-weight: 600; color: #fff; background: var(--grad); border: 0; border-radius: 999px; padding: 8px 16px; margin-inline-end: 12px; cursor: pointer; box-shadow: 0 8px 18px rgba(236, 72, 153, .3); }
+</style>
 </head><body>
 <div id="splash" onclick="this.remove()" aria-hidden="true">
   <span class="ring"></span>
@@ -411,7 +415,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
       <path d="M20 27V8M12 16l8-8 8 8"/><path d="M6 27v4a3 3 0 0 0 3 3h22a3 3 0 0 0 3-3v-4"/>
     </svg>
     <span class="txt"><b id="drop-b"></b><span id="drop-s"></span></span>
-    <span class="btn primary" aria-hidden="true">اختر ملفات</span>
+    <span class="btn primary choose" aria-hidden="true">Choose File</span>
   </label>
   <input id="file" type="file" multiple accept="image/*,video/*,.pdf,application/pdf,.svg">
 
