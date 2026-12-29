@@ -196,6 +196,15 @@ body.son .wrap > *:not(header):not(.mode):not(#sep):not(.toastwrap) { display: n
 .choose { font-weight: 600 !important; padding: 8px 16px !important; border-radius: 999px !important; box-shadow: 0 8px 18px rgba(236, 72, 153, .3) !important; }
 #sep input[type=file]::file-selector-button { font: inherit; font-weight: 600; color: #fff; background: var(--grad); border: 0; border-radius: 999px; padding: 8px 16px; margin-inline-end: 12px; cursor: pointer; box-shadow: 0 8px 18px rgba(236, 72, 153, .3); }
 </style>
+<style>
+dialog.pv { padding: 0; border: 1.5px solid #e9d5ff; border-radius: 18px; background: #fbf9ff; color: #3b2f5c; width: min(92vw, 880px); max-height: 92vh; }
+dialog.pv::backdrop { background: rgba(60,40,90,.35); }
+dialog.pv .pvbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #ede9fe; }
+dialog.pv .pvbody { padding: 12px; display: flex; justify-content: center; align-items: center; min-height: 160px; }
+dialog.pv .pvbody img, dialog.pv .pvbody video { max-width: 100%; max-height: 72vh; border-radius: 12px; }
+dialog.pv .pvbody audio { width: 100%; }
+dialog.pv .pvinfo { color: #6f6790; text-align: center; padding: 30px 10px; }
+</style>
 </head><body>
 <div id="splash" onclick="this.remove()" aria-hidden="true">
   <span class="ring"></span>
@@ -755,6 +764,26 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     } catch (e) {}
     v.removeAttribute("src"); v.load();
     return { url: url, w: w, h: h2, dur: dur, thumb: thumb };
+  }
+  function showInputPreview(it) {
+    var url = it.url || (it.file ? URL.createObjectURL(it.file) : null);
+    var dlg = document.getElementById("inPv");
+    if (!dlg) {
+      dlg = document.createElement("dialog"); dlg.id = "inPv"; dlg.className = "pv";
+      dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
+      dlg.addEventListener("close", function () { dlg.replaceChildren(); });
+      document.body.appendChild(dlg);
+    }
+    var body;
+    if (it.kind === "image") body = h("img", { src: url, alt: "" });
+    else if (it.kind === "video") body = h("video", { src: url, controls: true, playsinline: true });
+    else if (it.kind === "pdf") body = h("iframe", { src: url, style: "width:100%;height:70vh;border:0;background:#fff" });
+    else body = h("div", { class: "pvinfo", text: it.name + " · " + fmtSize(it.size) });
+    dlg.replaceChildren(
+      h("div", { class: "pvbar" }, h("span", { class: "mono", text: it.name }),
+        h("button", { class: "btn small", type: "button", onclick: function () { dlg.close(); } }, "إغلاق")),
+      h("div", { class: "pvbody" }, body));
+    dlg.showModal();
   }
   async function addFiles(files, extra) {
     var added = [];
@@ -1494,6 +1523,7 @@ async function videoConvert(it, o, progress) {
       if (it.kind === "image") thumb = h("div", { class: "thumb" }, h("img", { src: it.url, alt: "" }));
       else if (it.kind === "video" && it.thumb) thumb = h("div", { class: "thumb" }, h("img", { src: it.thumb, alt: "" }));
       else thumb = h("div", { class: "thumb" }, h("span", { text: it.kind === "video" ? "VIDEO" : "PDF" }));
+      var prv = h("button", { class: "btn small", type: "button", onclick: function () { showInputPreview(it); } }, "معاينة");
       var meta = h("div", { class: "meta" },
         h("span", { class: "tag", text: it.ext }),
         it.kind !== "pdf" ? h("span", { class: "mono", text: it.w + "×" + it.h }) : (it.pages ? h("span", { text: it.pages + " صفحات" }) : null),
@@ -1513,7 +1543,7 @@ async function videoConvert(it, o, progress) {
       else if (it.status === "done" && it.outputs.length) state = resultView(it);
       var body = h("div", { style: "min-width:0" }, h("div", { class: "fname", text: it.name }), meta, state);
       var rm = h("button", { class: "rm", type: "button", "aria-label": "إزالة الملف", title: "إزالة", disabled: busy, onclick: function () { removeItem(it.id); } }, "×");
-      ul.append(h("li", { class: "file" + (it.status === "work" ? " working" : "") }, thumb, body, rm));
+      ul.append(h("li", { class: "file" + (it.status === "work" ? " working" : "") }, thumb, body, prv, rm));
     });
   }
 
