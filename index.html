@@ -205,6 +205,34 @@ dialog.pv .pvbody img, dialog.pv .pvbody video { max-width: 100%; max-height: 72
 dialog.pv .pvbody audio { width: 100%; }
 dialog.pv .pvinfo { color: #6f6790; text-align: center; padding: 30px 10px; }
 </style>
+<style>
+dialog.pv .pvbody { overflow: auto; }
+dialog.pv .pvbody img { transform-origin: center center; transition: transform .08s linear; cursor: zoom-in; }
+</style>
+<script>
+(function () {
+  var SEL = 'dialog.pv .pvbody img';
+  function z(el) { return parseFloat(el.dataset.z || '1'); }
+  function setz(el, v) { v = Math.min(6, Math.max(1, v)); el.dataset.z = v; el.style.transform = 'scale(' + v + ')'; }
+  document.addEventListener('wheel', function (e) {
+    var img = e.target.closest && e.target.closest(SEL); if (!img) return;
+    e.preventDefault(); setz(img, z(img) * (e.deltaY < 0 ? 1.12 : 1 / 1.12));
+  }, { passive: false });
+  var el0 = null, d0 = 1, z0 = 1;
+  function dist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
+  document.addEventListener('touchstart', function (e) {
+    var img = e.target.closest && e.target.closest(SEL);
+    if (img && e.touches.length === 2) { el0 = img; d0 = dist(e.touches) || 1; z0 = z(img); }
+  }, { passive: true });
+  document.addEventListener('touchmove', function (e) {
+    if (el0 && e.touches.length === 2) { e.preventDefault(); setz(el0, z0 * dist(e.touches) / d0); }
+  }, { passive: false });
+  document.addEventListener('touchend', function () { el0 = null; });
+  document.addEventListener('dblclick', function (e) {
+    var img = e.target.closest && e.target.closest(SEL); if (img) setz(img, 1);
+  });
+})();
+</script>
 </head><body>
 <div id="splash" onclick="this.remove()" aria-hidden="true">
   <span class="ring"></span>
@@ -2346,6 +2374,7 @@ window.OFFICE_TPL = { docx: "UEsDBBQAAAAIAES4KE4joBtJnwEAAPYGAAATAAAAW0NvbnRlbnR
 (function () {
 // Vocal / instrumental separation (MDX-style). Same steps as the Python version that was tested.
 const N = 6144, M = 2048, HOP = 1024, DIMF = 3072, DIMT = 256, SCALE = 150;
+const CUT_BIN = 2229; // about 16 kHz: above this the vocal estimate is only model artefacts
 const WIN = new Float64Array(N);
 for (let n = 0; n < N; n++) WIN[n] = 0.5 - 0.5 * Math.cos(2 * Math.PI * n / N);
 const bitrev = new Uint32Array(M);
@@ -2453,7 +2482,7 @@ async function separate(ort, sess, L, R, onProgress) {
     for (let t = 0; t < T; t++) {
       const d = Math.max(wsum[t], 1e-8), a = acc[ch][t];
       const r = new Float32Array(DIMF), q = new Float32Array(DIMF);
-      for (let f = 0; f < DIMF; f++) { r[f] = a[0][f] / d; q[f] = a[1][f] / d; }
+      for (let f = 0; f < DIMF; f++) { if (f < CUT_BIN) { r[f] = a[0][f] / d; q[f] = a[1][f] / d; } }
       fr.push(r); fi.push(q);
     }
     const src = ch === 0 ? L : R;
