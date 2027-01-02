@@ -442,7 +442,7 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
       فيديو</span></label>
     <label><input type="radio" name="mode" value="compress"><span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>
-      ضغط الفيديو</span></label>
+      ضغط الملف</span></label>
     <label><input type="radio" name="qmode" value="quality"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h14M13 4l4 4-4 4M21 16H7M11 12l-4 4 4 4"/></svg>تحسين الجودة</span></label>
     <label><input type="radio" name="smode" value="sep"><span>فصل الصوت</span></label>
   </div>
@@ -657,8 +657,8 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
       { v: "wav", t: "WAV", d: "الصوت فقط بدون ضغط، يُحفظ داخل ZIP" }
     ],
     compress: [
-      { v: "mp4", t: "MP4", d: "يعمل على أغلب الأجهزة والتطبيقات" },
-      { v: "webm", t: "WebM", d: "مناسب للمواقع وغالباً بحجم أصغر" }
+      { v: "mp4", t: "MP4", d: "الفيديو MP4 · والصور JPG" },
+      { v: "webm", t: "WebM", d: "الفيديو WebM · والصور WebP (أصغر)" }
     ]
   };
   var TEXT = {
@@ -673,8 +673,8 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
       hint: "اترك الصفحة مفتوحة أثناء التحويل."
     },
     compress: {
-      b: "اسحب الفيديوهات التي تريد تصغير حجمها هنا أو اضغط للاختيار",
-      s: "MP4 ‏· WebM ‏· MOV ‏· وأي فيديو يستطيع المتصفح تشغيله.",
+      b: "اسحب الصور أو الفيديوهات التي تريد تصغير حجمها هنا أو اضغط للاختيار",
+      s: "الصور: PNG ‏· JPG ‏· WebP ‏· الفيديو: MP4 ‏· WebM ‏· MOV",
       hint: "كلما زاد الضغط قل الحجم."
     }
   };
@@ -696,7 +696,11 @@ details.pages li { display: flex; justify-content: space-between; gap: 10px; ali
     } catch (e) { toast("تعذّر حفظ الملف."); }
   }
 
-  function inMode(it) { return mode === "image" ? it.kind !== "video" : it.kind === "video"; }
+  function inMode(it) {
+    if (mode === "image") return it.kind !== "video";
+    if (mode === "compress") return it.kind === "image" || it.kind === "video";
+    return it.kind === "video";
+  }
   function vis() { return items.filter(inMode); }
 
   function opts() {
@@ -1370,7 +1374,9 @@ async function videoConvert(it, o, progress) {
               var b = await makePdf([it], o);
               it.outputs = [{ name: it.base + ".pdf", blob: b, size: b.size }];
             } else {
-              it.outputs = await imgToRaster(it, o);
+              var io = o;
+              if (mode === "compress") io = Object.assign({}, o, { target: o.target === "webm" ? "webp" : "jpg" });
+              it.outputs = await imgToRaster(it, io);
             }
             it.status = "done"; it.msg = "";
           } catch (e) {
